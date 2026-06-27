@@ -1,0 +1,28 @@
+[Unit]
+Description=YunyiRADIUS Network Authentication & Billing System
+Documentation=https://github.com/yunyistudio/yunyiradius
+After=network.target postgresql.service redis.service
+Wants=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=INSTALL_DIR
+ExecStart=INSTALL_DIR/bin/yunyiradius -c INSTALL_DIR/conf/yunyiradius.yml
+ExecStop=/bin/kill -SIGTERM $MAINPID
+Restart=on-failure
+RestartSec=10
+LimitNOFILE=65536
+LimitCORE=infinity
+
+# 安全加固
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ReadWritePaths=INSTALL_DIR/data
+ReadOnlyPaths=INSTALL_DIR/conf
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,57 @@
+system:
+  appid: "YunyiRADIUS"
+  location: "Asia/Shanghai"
+  workdir: "INSTALL_DIR"
+  debug: false
+
+web:
+  host: "0.0.0.0"
+  port: 1816
+  tls_port: 1817
+  secret: "CHANGE_ME_RANDOM_STRING_AT_LEAST_32_CHARACTERS"
+
+database:
+  type: "postgres"
+  host: "127.0.0.1"
+  port: 5432
+  name: "yunyiradius"
+  user: "yunyiradius"
+  passwd: "CHANGE_ME_DB_PASSWORD"
+  max_conn: 100
+  idle_conn: 10
+  debug: false
+
+radiusd:
+  enabled: true
+  host: "0.0.0.0"
+  auth_port: 1812
+  acct_port: 1813
+  radsec_port: 2083
+  radsec_worker: 100
+  radsec_ca_cert: "private/ca.crt"
+  radsec_cert: "private/radsec.tls.crt"
+  radsec_key: "private/radsec.tls.key"
+  debug: false
+
+logger:
+  mode: "production"
+  file_enable: true
+  filename: "INSTALL_DIR/data/logs/yunyiradius.log"
+
+influxdb:
+  enabled: false
+  url: "http://127.0.0.1:8086"
+  token: ""
+  org: "yunyiradius"
+  bucket: "radius_metrics"
+  batch_size: 100
+  flush_interval: 10s
+
+redis:
+  enabled: false
+  addr: "127.0.0.1:6379"
+  password: ""
+  db: 0
+  pool_size: 20
+  min_idle_conns: 5
+  key_prefix: "yunyi:"

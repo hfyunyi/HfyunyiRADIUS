@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>YunyiRADIUS 安装与使用说明 v1.2</title>
+<style>
+:root{--bg:#0f172a;--c1:#1e293b;--c2:#334155;--t1:#f1f5f9;--t2:#cbd5e1;--t3:#94a3b8;--a:#3b82f6;--g:#22c55e;--r:#ef4444;--y:#eab308}
+*{margin:0;padding:0;box-sizing:border-box}body{background:var(--bg);color:var(--t2);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;line-height:1.7}
+nav{position:sticky;top:0;z-index:100;background:var(--c1);border-bottom:1px solid var(--c2);padding:0 24px;display:flex;align-items:center;gap:16px;height:56px;overflow-x:auto}
+nav a{color:var(--t3);text-decoration:none;font-size:13px;white-space:nowrap;padding:6px 10px;border-radius:6px}
+nav a:hover{color:var(--t1);background:var(--c2)}nav b{color:var(--a);font-size:14px;white-space:nowrap}
+.container{max-width:960px;margin:0 auto;padding:40px 24px}footer{text-align:center;padding:40px 0;color:var(--t3);font-size:12px}
+h1{font-size:2rem;color:var(--t1);margin-bottom:8px}
+h2{font-size:1.4rem;color:var(--t1);margin:48px 0 16px;padding-bottom:8px;border-bottom:1px solid var(--c2)}
+h3{font-size:1.1rem;color:var(--t1);margin:32px 0 12px}h4{font-size:.95rem;color:var(--a);margin:20px 0 8px}
+p,li{margin:8px 0}ul,ol{padding-left:24px}
+code{background:var(--c2);padding:1px 6px;border-radius:4px;font-family:"SF Mono",Consolas,monospace;font-size:13px;color:var(--g)}
+pre{background:var(--c1);border:1px solid var(--c2);border-radius:8px;padding:16px 20px;overflow-x:auto;margin:12px 0;font-size:13px}
+pre code{background:none;padding:0;color:var(--t2)}
+table{width:100%;border-collapse:collapse;margin:16px 0;font-size:13px}
+th{background:var(--c1);color:var(--t1);font-weight:600;text-align:left;padding:10px 14px;border:1px solid var(--c2)}
+td{padding:8px 14px;border:1px solid var(--c2)}tr:nth-child(even){background:rgba(255,255,255,.02)}
+.tag{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600}
+.tag-g{background:rgba(34,197,94,.15);color:var(--g)}.tag-y{background:rgba(234,179,8,.15);color:var(--y)}
+.tag-r{background:rgba(239,68,68,.15);color:var(--r)}.tag-b{background:rgba(59,130,246,.15);color:var(--a)}
+.card{background:var(--c1);border:1px solid var(--c2);border-radius:12px;padding:20px 24px;margin:16px 0}.card h3{margin-top:0}
+.warn{background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2);border-radius:8px;padding:12px 16px;margin:12px 0}.warn::before{content:"⚠️ "}
+.tip{background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.2);border-radius:8px;padding:12px 16px;margin:12px 0}.tip::before{content:"💡 "}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:768px){.grid2{grid-template-columns:1fr}}
+.toc{column-count:2;column-gap:24px;font-size:13px}.toc a{display:block;padding:3px 0;color:var(--t3);text-decoration:none}.toc a:hover{color:var(--a)}
+</style></head><body>
+<nav><b>YunyiRADIUS v1.2</b><a href="#install">安装</a><a href="#docker">Docker</a><a href="#binary">二进制</a><a href="#nginx">Nginx&HTTPS</a><a href="#firewall">防火墙</a><a href="#usage">功能总览</a><a href="#radius">RADIUS</a><a href="#payment">支付宝</a><a href="#portal">Portal</a><a href="#license">授权</a><a href="#security">安全</a><a href="#troubleshoot">排错</a></nav>
+<div class="container">
+<h1>YunyiRADIUS 安装与使用说明</h1>
+<p>版本 v1.2 · 更新 2026-06-27 · 适用于 2C4G 以上 x86_64 Linux 服务器 · 数据库字段 AES-256-GCM 加密 · WAL 计费保护 · 支付幂等</p>
+
+<div class="card"><h3>📋 目录</h3><div class="toc">
+<a href="#install">1. 系统要求</a><a href="#docker">2. Docker 一键部署</a><a href="#binary">3. 二进制手动部署</a><a href="#nginx">4. Nginx & HTTPS 自动续期</a><a href="#firewall">5. 防火墙与端口</a><a href="#init">6. 首次登录与初始化</a><a href="#upgrade">7. 升级指南</a><a href="#backup">8. 备份与恢复</a><a href="#usage">9. 使用说明总览</a><a href="#radius">10. RADIUS 用户管理</a><a href="#nas">11. NAS 设备管理</a><a href="#plans">12. 套餐与策略</a><a href="#session">13. 在线会话与 CoA</a><a href="#accounting">14. 计费日志</a><a href="#payment">15. 支付宝支付对接</a><a href="#finance">16. 财务管理</a><a href="#portal">17. Portal 强制门户</a><a href="#license">18. 软件授权管理</a><a href="#operators">19. 操作员与权限</a><a href="#report">20. 统计报表</a><a href="#security">21. 数据安全</a><a href="#troubleshoot">22. 故障排查</a>
+</div></div>
+<h2 id="install">1. 系统要求与安装方式选择</h2>
+
+<h3>最低配置</h3>
+<table><tr><th>项目</th><th>最低</th><th>推荐</th></tr>
+<tr><td>CPU</td><td>2 核</td><td>4 核+</td></tr><tr><td>内存</td><td>4 GB</td><td>8 GB+</td></tr>
+<tr><td>磁盘</td><td>20 GB</td><td>100 GB SSD</td></tr>
+<tr><td>系统</td><td colspan="2">CentOS 7+ / Ubuntu 18.04+ / Debian 10+ (x86_64)</td></tr></table>
+<h3>两种安装方式对比</h3>
+<table><tr><th></th><th>Docker 部署</th><th>二进制部署</th></tr>
+<tr><td>难度</td><td><span class="tag tag-g">简单</span></td><td><span class="tag tag-y">中等</span></td></tr>
+<tr><td>依赖</td><td>仅需 Docker</td><td>手动装 PostgreSQL</td></tr>
+<tr><td>启动</td><td>1 分钟</td><td>5 分钟</td></tr>
+<tr><td>适用</td><td>快速部署、测试</td><td>生产环境、高性能</td></tr></table>
+
+<h2 id="docker">2. Docker 一键部署</h2>
+
+<h3>文件清单</h3>
+<pre><code>docker/
+├── install.sh           # 一键安装脚本
+├── docker-compose.yml    # 5 服务编排（app+PG+Redis+InfluxDB）
+├── yunyiradius.yml      # 应用配置模板
+├── yunyiradius           # 二进制文件
+└── Dockerfile            # 镜像构建文件</code></pre>
+<div class="warn">部署前必须修改 yunyiradius.yml 和 docker-compose.yml 中的默认密码！</div>
+<h3>快速安装</h3>
+<pre><code>cd docker/
+# 1. 编辑配置，修改密码
+vim yunyiradius.yml
+vim docker-compose.yml
+
+# 2. 运行安装脚本
+chmod +x install.sh && ./install.sh</code></pre>
+<h3>手动安装</h3>
+<pre><code>docker login --username=YOUR_EMAIL registry.cn-hangzhou.aliyuncs.com
+docker compose up -d
+docker compose ps        # 查看状态
+docker compose logs -f app  # 查看日志</code></pre>
+<h3>端口映射</h3>
+<table><tr><th>端口</th><th>协议</th><th>服务</th><th>说明</th></tr>
+<tr><td>1816</td><td>TCP</td><td>app</td><td>Web 管理后台</td></tr>
+<tr><td>1812</td><td>UDP</td><td>app</td><td>RADIUS 认证</td></tr>
+<tr><td>1813</td><td>UDP</td><td>app</td><td>RADIUS 计费</td></tr>
+<tr><td>2083</td><td>TCP</td><td>app</td><td>RadSec (TLS)</td></tr>
+<tr><td>5432</td><td>TCP</td><td>postgres</td><td>数据库(仅127.0.0.1)</td></tr>
+<tr><td>18086</td><td>TCP</td><td>influxdb</td><td>InfluxDB API</td></tr></table>
+
+<h2 id="binary">3. 二进制手动部署</h2>
+
+<h3>文件清单</h3>
+<pre><code>binary/
+├── install.sh              # 一键安装脚本
+├── yunyiradius              # 二进制文件 (47MB)
+├── yunyiradius.yml         # 配置模板
+├── yunyiradius.service     # systemd 服务文件
+└── nginx-yunyiradius.conf  # Nginx 配置模板</code></pre>
+<h3>安装 PostgreSQL</h3>
+<pre><code>apt install postgresql           # Ubuntu/Debian
+yum install postgresql-server    # CentOS</code></pre>
+<h3>创建数据库</h3>
+<pre><code>sudo -u postgres psql << SQL
+CREATE USER yunyiradius WITH PASSWORD '你的密码';
+CREATE DATABASE yunyiradius OWNER yunyiradius;
+GRANT ALL PRIVILEGES ON DATABASE yunyiradius TO yunyiradius;
+SQL</code></pre>
+<h3>安装应用</h3>
+<pre><code>cd binary/ && vim yunyiradius.yml   # 修改数据库密码
+chmod +x install.sh && ./install.sh</code></pre>
+<h3>systemd 管理</h3>
+<pre><code>systemctl enable yunyiradius    # 开机自启
+systemctl start yunyiradius     # 启动
+systemctl status yunyiradius    # 状态
+journalctl -u yunyiradius -f    # 实时日志</code></pre>
+
+<h2 id="nginx">4. Nginx 反向代理 & HTTPS 自动续期</h2>
+
+<h3>配置反向代理</h3>
+<pre><code>cp binary/nginx-yunyiradius.conf /etc/nginx/sites-available/yunyiradius
+sed -i 's/your-domain.com/你的域名/g' /etc/nginx/sites-available/yunyiradius
+ln -s /etc/nginx/sites-available/yunyiradius /etc/nginx/sites-enabled/
+nginx -t && systemctl reload nginx</code></pre>
+<h3>HTTPS 免费证书 (Let's Encrypt)</h3>
+<pre><code>apt install certbot python3-certbot-nginx
+certbot --nginx -d 你的域名
+certbot renew --dry-run   # 测试自动续期</code></pre>
+<div class="tip">Certbot 自动创建 systemd timer，每天检查并到期前 30 天自动续期。</div>
+
+<h2 id="firewall">5. 防火墙与端口</h2>
+
+<pre><code>firewall-cmd --add-port=80,443,1816/tcp --permanent
+firewall-cmd --add-port=1812-1813/udp --permanent
+firewall-cmd --reload</code></pre>
+<div class="warn">数据库(5432)、Redis(6379)、InfluxDB(8086) 不要暴露到公网！</div>
+
+<h2 id="init">6. 首次登录与初始化</h2>
+
+<pre><code>管理后台: http://你的IP:1816/admin
+用户名: admin / 密码: admin123</code></pre>
+<div class="warn">首次登录后务必修改密码！</div>
+<h4>初始配置顺序</h4>
+<ol><li>添加 NAS 设备（网络→NAS）</li><li>创建 RADIUS 策略（策略→策略管理）</li><li>创建套餐（策略→套餐管理）</li><li>添加用户（RADIUS→用户管理）</li><li>配置 NAS 指向本服务器 1812/1813</li></ol>
+
+<h2 id="upgrade">7. 升级指南</h2>
+
+<pre><code># Docker
+docker compose pull app && docker compose up -d app
+
+# 二进制
+systemctl stop yunyiradius
+cp yunyiradius /opt/yunyiradius/bin/yunyiradius
+systemctl start yunyiradius</code></pre>
+<div class="tip">升级前务必备份数据库！</div>
+
+<h2 id="backup">8. 备份与恢复</h2>
+
+<pre><code># 备份数据库
+pg_dump -U yunyiradius -h 127.0.0.1 yunyiradius > backup_$(date +%Y%m%d).sql
+
+# 恢复
+psql -U yunyiradius -h 127.0.0.1 yunyiradius < backup.sql</code></pre>
+
+<h2 id="usage">9. 使用说明总览</h2>
+
+<div class="grid2">
+<div class="card"><h3>RADIUS 管理</h3><p>用户 CRUD · 在线会话 · 计费日志 · CoA · 代理</p></div>
+<div class="card"><h3>网络管理</h3><p>NAS · BAS · Portal 配置 · 节点</p></div>
+<div class="card"><h3>策略管理</h3><p>Profile · 套餐 · 定价档位 · 认证模板 · 地址池</p></div>
+<div class="card"><h3>财务管理</h3><p>充值退款 · 缴费清单 · 支付宝 · 报表</p></div>
+<div class="card"><h3>系统管理</h3><p>操作员 · 角色权限 · 系统配置 · 软件授权</p></div>
+<div class="card"><h3>用户门户</h3><p>自服务 · 套餐购买 · 密码修改 · 在线设备</p></div>
+</div>
+
+<h2 id="radius">10. RADIUS 用户管理</h2>
+
+<h4>创建用户</h4>
+<table><tr><th>字段</th><th>必填</th><th>说明</th></tr>
+<tr><td>用户名</td><td>✅</td><td>3-50 字符</td></tr><tr><td>密码</td><td>✅</td><td>6-128 字符，自动 AES 加密存储</td></tr>
+<tr><td>套餐策略</td><td>✅</td><td>关联 Profile</td></tr><tr><td>到期时间</td><td>-</td><td>空=不限制</td></tr></table>
+<h4>批量导入 CSV</h4>
+<pre><code>username,password,realname,profile_id,expire_time</code></pre>
+
+<h2 id="nas">11. NAS 设备管理</h2>
+
+<h4>MikroTik RouterOS</h4>
+<pre><code>/radius add address=服务器IP secret=共享密钥 service=hotspot,ppp</code></pre>
+<h4>Huawei</h4>
+<pre><code>radius-server template yunyi
+ radius-server shared-key cipher 共享密钥
+ radius-server authentication 服务器IP 1812
+ radius-server accounting 服务器IP 1813</code></pre>
+
+<h2 id="plans">12. 套餐与策略</h2>
+
+<h4>RADIUS Profile</h4><p>认证成功后返回给 NAS 的属性：限速、地址池、DNS、Session-Timeout。</p>
+<h4>套餐</h4><p>流量型（限 GB）/ 时长型（限天数）× 多档位定价（月/季/年）。</p>
+
+<h2 id="session">13. 在线会话与 CoA</h2>
+
+<p><b>CoA (Change of Authorization)</b>: 动态修改在线用户限速、IP 池，无需断开连接。</p>
+
+<h2 id="accounting">14. 计费日志</h2>
+
+<p>每次上下线记录 · 流量统计 · <b>WAL 预写日志保护</b>：崩溃不丢数据。</p>
+
+<h2 id="payment">15. 支付宝支付对接</h2>
+
+<h4>配置步骤</h4>
+<ol><li>支付宝开放平台创建应用，获取 APP ID + 密钥</li><li>管理后台→财务管理→支付宝对接</li><li>沙箱测试通过后切生产</li></ol>
+<h4>回调地址</h4>
+<pre><code>应用网关: https://你的域名/api/user-portal/pay/notify
+授权回调: https://你的域名/api/user-portal/pay/return</code></pre>
+<div class="tip">系统内置幂等保护，异步通知和同步跳转同时到达不会重复充值。</div>
+
+<h2 id="finance">16. 财务管理</h2>
+
+<p><b>手动操作</b>: 充值 · 退款 · 换套餐 · 延期</p>
+<p><b>缴费清单</b>: 按用户名/类型/时间筛选，导出 CSV。</p>
+
+<h2 id="portal">17. Portal 强制门户</h2>
+
+<h4>配置项</h4>
+<table><tr><th>配置</th><th>说明</th></tr>
+<tr><td>登录方式</td><td>用户名密码 / 短信 / 微信</td></tr>
+<tr><td>白名单</td><td>免认证域名/IP</td></tr>
+<tr><td>MAC 认证</td><td>首次登录后自动免认证</td></tr>
+<tr><td>自定义模板</td><td>支持 HTML + Portal 变量</td></tr></table>
+
+<h2 id="license">18. 软件授权管理</h2>
+
+<p><b>免费版</b>: 最多 300 用户。</p>
+<p><b>在线激活</b>: 生成机器码 → 自助页面 → 输入授权码。</p>
+<p><b>离线激活</b>: 下载 .lic 文件 → 导入。</p>
+<p><b>心跳</b>: 每 5 分钟上报使用量，每 30 分钟同步授权详情。重启没网也不丢。</p>
+
+<h2 id="operators">19. 操作员与权限</h2>
+
+<table><tr><th>角色</th><th>权限</th></tr>
+<tr><td>超级管理员</td><td>全部</td></tr><tr><td>管理员</td><td>除系统配置外</td></tr>
+<tr><td>财务</td><td>仅财务</td></tr><tr><td>操作员</td><td>用户+在线</td></tr><tr><td>只读</td><td>仅查看</td></tr></table>
+
+<h2 id="report">20. 统计报表</h2>
+
+<p>收入趋势折线图 · 用户统计 · 套餐分布 · 仅统计已支付订单。</p>
+
+<h2 id="security">21. 数据安全</h2>
+
+<h3>字段加密存储</h3>
+<table>
+<tr><th>字段</th><th>存储</th><th>展示</th></tr>
+<tr><td>密码</td><td><span class="tag tag-g">AES-256-GCM</span></td><td>API 不返回</td></tr>
+<tr><td>手机号</td><td><span class="tag tag-g">AES-256-GCM</span></td><td>138****1234</td></tr>
+<tr><td>地址</td><td><span class="tag tag-g">AES-256-GCM</span></td><td>脱敏展示</td></tr>
+<tr><td>管理员密码</td><td><span class="tag tag-b">bcrypt+salt</span></td><td>不可逆</td></tr>
+</table>
+<h3>加密原理</h3>
+<pre><code>格式: $aes$base64(nonce(12B) + ciphertext + tag(16B))
+算法: AES-256-GCM (认证加密)
+密钥: SHA256(web.secret + ":user-data")[:32]</code></pre>
+<p>认证时 DB→解密→内存验证→立即丢弃，解密后明文不在内存保留。</p>
+
+<h2 id="troubleshoot">22. 故障排查</h2>
+
+<h4>启动失败</h4>
+<pre><code>journalctl -u yunyiradius -n 100 --no-pager</code></pre>
+<h4>数据库连接失败</h4>
+<pre><code>psql -U yunyiradius -h 127.0.0.1 -d yunyiradius -c "SELECT 1"</code></pre>
+<h4>端口冲突</h4>
+<pre><code>ss -tlnpu | grep -E "1816|1812|1813"</code></pre>
+<h4>支付宝回调不生效</h4>
+<pre><code>curl https://你的域名/api/user-portal/pay/notify
+# 应返回: fail（无签名，正常）</code></pre>
+<h4>RADIUS 认证失败</h4>
+<p>检查 NAS 共享密钥与系统中 NAS 配置是否一致。开启 debug: <code>system.debug: true</code></p>
+
+
+</div><footer>YunyiRADIUS v1.2 · 2026-06-27 · 安装与使用说明</footer></body></html>

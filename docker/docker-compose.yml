@@ -1,0 +1,71 @@
+version: '3.8'
+
+services:
+  app:
+    image: registry.cn-hangzhou.aliyuncs.com/hfyunyi/yunyiradius:latest
+    container_name: yunyiradius-app
+    ports:
+      - "1816:1816"
+      - "1812:1812/udp"
+      - "1813:1813/udp"
+      - "2083:2083"
+    volumes:
+      - ./yunyiradius.yml:/yunyiradius.yml:ro
+      - app_data:/opt/toughradius/data
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  postgres:
+    image: registry.cn-hangzhou.aliyuncs.com/hfyunyi/postgres:16-alpine
+    container_name: yunyiradius-postgres
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    environment:
+      POSTGRES_USER: yunyiradius
+      POSTGRES_PASSWORD: CHANGE_ME_DB_PASSWORD
+      POSTGRES_DB: yunyiradius
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U yunyiradius -d yunyiradius"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: registry.cn-hangzhou.aliyuncs.com/hfyunyi/redis:7-alpine
+    container_name: yunyiradius-redis
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --requirepass CHANGE_ME_REDIS_PASSWORD --appendonly yes
+    restart: unless-stopped
+
+  influxdb:
+    image: registry.cn-hangzhou.aliyuncs.com/hfyunyi/influxdb:2.7
+    container_name: yunyiradius-influxdb
+    ports:
+      - "18086:8086"
+    volumes:
+      - influx_data:/var/lib/influxdb2
+      - influx_config:/etc/influxdb2
+    environment:
+      INFLUXDB_ADMIN_USER: admin
+      INFLUXDB_ADMIN_PASSWORD: CHANGE_ME_INFLUX_PASSWORD
+      INFLUXDB_ORG: yunyiradius
+      INFLUXDB_BUCKET: radius_metrics
+      INFLUXDB_RETENTION: 30d
+    restart: unless-stopped
+
+volumes:
+  app_data:
+  pg_data:
+  redis_data:
+  influx_data:
+  influx_config:
