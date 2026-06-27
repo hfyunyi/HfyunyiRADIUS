@@ -1,0 +1,146 @@
+YUNYIRADIUS-MIB DEFINITIONS ::= BEGIN
+
+IMPORTS
+    enterprises, OBJECT-TYPE, NOTIFICATION-TYPE, Integer32,
+    Counter64, Gauge32, MODULE-IDENTITY
+        FROM SNMPv2-SMI
+    OBJECT-GROUP, NOTIFICATION-GROUP, MODULE-COMPLIANCE
+        FROM SNMPv2-CONF
+    DisplayString, TimeStamp
+        FROM SNMPv2-TC;
+
+yunyiradius MODULE-IDENTITY
+    LAST-UPDATED "202606270000Z"
+    ORGANIZATION "YunyiStudio"
+    CONTACT-INFO "hfyunyi@foxmail.com"
+    DESCRIPTION "YunyiRADIUS Network Authentication & Billing System MIB"
+    REVISION "202606270000Z"
+    DESCRIPTION "Initial version"
+    ::= { enterprises 50356 }
+
+yunyiSystem   OBJECT IDENTIFIER ::= { yunyiradius 1 }
+yunyiRadius   OBJECT IDENTIFIER ::= { yunyiradius 2 }
+yunyiLicense  OBJECT IDENTIFIER ::= { yunyiradius 3 }
+yunyiWAL      OBJECT IDENTIFIER ::= { yunyiradius 4 }
+yunyiPayment  OBJECT IDENTIFIER ::= { yunyiradius 5 }
+yunyiCache    OBJECT IDENTIFIER ::= { yunyiradius 6 }
+yunyiPool     OBJECT IDENTIFIER ::= { yunyiradius 7 }
+yunyiEvents   OBJECT IDENTIFIER ::= { yunyiradius 8 }
+yunyiTraps    OBJECT IDENTIFIER ::= { yunyiradius 9 }
+
+-- System Statistics (1)
+goroutineCount OBJECT-TYPE SYNTAX Integer32 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Number of running goroutines"
+    ::= { yunyiSystem 1 }
+
+dbOpenConns OBJECT-TYPE SYNTAX Integer32 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Database connection pool: open connections"
+    ::= { yunyiSystem 2 }
+
+dbInUse OBJECT-TYPE SYNTAX Integer32 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Database connection pool: in-use connections"
+    ::= { yunyiSystem 3 }
+
+dbWaiting OBJECT-TYPE SYNTAX Integer32 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Database connection pool: waiting count"
+    ::= { yunyiSystem 4 }
+
+-- RADIUS Statistics (2)
+authRequests OBJECT-TYPE SYNTAX Counter64 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Total RADIUS authentication requests"
+    ::= { yunyiRadius 1 }
+
+authAccepts OBJECT-TYPE SYNTAX Counter64 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Total RADIUS authentication accepts"
+    ::= { yunyiRadius 2 }
+
+authRejects OBJECT-TYPE SYNTAX Counter64 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Total RADIUS authentication rejects"
+    ::= { yunyiRadius 3 }
+
+acctRequests OBJECT-TYPE SYNTAX Counter64 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Total RADIUS accounting requests"
+    ::= { yunyiRadius 4 }
+
+acctDrops OBJECT-TYPE SYNTAX Counter64 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Total RADIUS accounting drops (pool overflow)"
+    ::= { yunyiRadius 5 }
+
+onlineUsers OBJECT-TYPE SYNTAX Gauge32 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Current online user count"
+    ::= { yunyiRadius 6 }
+
+-- License Info (3)
+licenseValid OBJECT-TYPE SYNTAX Integer32 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "License valid status: 0=invalid 1=valid"
+    ::= { yunyiLicense 1 }
+
+maxUsers OBJECT-TYPE SYNTAX Integer32 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "License max user limit"
+    ::= { yunyiLicense 2 }
+
+heartbeatStatus OBJECT-TYPE SYNTAX Integer32 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Heartbeat status: 0=inactive 1=ok"
+    ::= { yunyiLicense 3 }
+
+activationID OBJECT-TYPE SYNTAX DisplayString MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Current activation ID"
+    ::= { yunyiLicense 4 }
+
+-- WAL Statistics (4)
+walPendingCount OBJECT-TYPE SYNTAX Integer32 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Pending WAL entries count"
+    ::= { yunyiWAL 1 }
+
+walProcessed OBJECT-TYPE SYNTAX Counter64 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Total WAL entries processed"
+    ::= { yunyiWAL 2 }
+
+-- Payment Statistics (5)
+alipayEnabled OBJECT-TYPE SYNTAX Integer32 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Alipay enabled: 0=disabled 1=enabled"
+    ::= { yunyiPayment 1 }
+
+paymentsTotal OBJECT-TYPE SYNTAX Counter64 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Total payment count"
+    ::= { yunyiPayment 2 }
+
+-- Cache Statistics (6)
+redisConnected OBJECT-TYPE SYNTAX Integer32 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Redis connected: 0=disconnected 1=connected"
+    ::= { yunyiCache 1 }
+
+-- Cloud Pool Statistics (7)
+totalPools OBJECT-TYPE SYNTAX Integer32 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Total cloud pool count"
+    ::= { yunyiPool 1 }
+
+-- Events (8)
+systemUptime OBJECT-TYPE SYNTAX Counter64 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "System uptime in seconds"
+    ::= { yunyiEvents 1 }
+
+totalUsers OBJECT-TYPE SYNTAX Integer32 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Total RADIUS user count"
+    ::= { yunyiEvents 2 }
+
+-- Traps (9)
+licenseInvalidTrap NOTIFICATION-TYPE
+    OBJECTS { licenseValid }
+    STATUS current
+    DESCRIPTION "License became invalid"
+    ::= { yunyiTraps 1 }
+
+dbPoolExhaustedTrap NOTIFICATION-TYPE
+    OBJECTS { dbWaiting, dbOpenConns }
+    STATUS current
+    DESCRIPTION "DB connection pool exhausted"
+    ::= { yunyiTraps 2 }
+
+serviceStartTrap NOTIFICATION-TYPE
+    OBJECTS { systemUptime }
+    STATUS current
+    DESCRIPTION "Service started"
+    ::= { yunyiTraps 3 }
+
+END
