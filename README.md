@@ -165,20 +165,20 @@ chmod +x install.sh && ./install.sh
 
 ### 登录界面
 
-![login](doc\gitee-images\login.png)
+![login](doc/gitee-images/login.png)
 
 ### 后台首页
 
-![admin](doc\gitee-images\admin.png)
+![admin](doc/gitee-images/admin.png)
 
 ### 用户管理
 
-![user](doc\gitee-images\user.png)
+![user](doc/gitee-images/user.png)
 
 ### Portal管理
 
-![Portal](doc\gitee-images\Portal.png)
+![Portal](doc/gitee-images/Portal.png)
 
 ### 用户门户
 
-![user-2](doc\gitee-images\user-2.png)
+![user-2](doc/gitee-images/user-2.png)
