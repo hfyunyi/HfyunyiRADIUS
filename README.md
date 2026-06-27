@@ -9,8 +9,14 @@
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;前端基于 **Vue 3 + TypeScript + Element Plus + Vite** 构建，响应式布局支持 PC 和平板。后端基于 **Go 1.25 + Echo + GORM**，编译为单一静态二进制，无需运行环境依赖，内存占用低、启动快。数据库支持 **PostgreSQL**（生产）和 **SQLite**（轻量部署）。
 
 * 感谢 [ToughRADIUS](https://gitee.com/jamiesun/ToughRADIUS.git) 框架提供的 RADIUS 协议基础实现
+
 * 感谢 [Element Plus](https://element-plus.org/) 提供的优秀 Vue 3 组件库
+
 * 感谢 [go-radius](https://github.com/layeh/radius) 提供的 Go RADIUS 协议库
+
+## 交流与支持
+  - - 技术交流QQ群：1038824705 <a href="https://qm.qq.com/q/gud4LLzpe2" target="_blank">点击链接加入群聊【云逸RADIUS认证计费系统】</a>
+  - 商务合作邮箱：hfyunyi@foxmail.com
 
 ## 与 ToughRADIUS 的核心差异
 
@@ -155,7 +161,24 @@ chmod +x install.sh && ./install.sh
 首次登录后务必修改密码！
 ```
 
-## 交流与支持
+# 系统截图
 
-- 技术交流 QQ 群：待定
-- 商务合作邮箱：待定
+### 登录界面
+
+![login](doc\gitee-images\login.png)
+
+### 后台首页
+
+![admin](doc\gitee-images\admin.png)
+
+### 用户管理
+
+![user](doc\gitee-images\user.png)
+
+### Portal管理
+
+![Portal](doc\gitee-images\Portal.png)
+
+### 用户门户
+
+![user-2](doc\gitee-images\user-2.png)
