@@ -11,7 +11,7 @@ services:
       - "2083:2083"
     volumes:
       - ./yunyiradius.yml:/yunyiradius.yml:ro
-      - app_data:/opt/toughradius/data
+      - app_data:/opt/yunyiradius/data
     restart: unless-stopped
     depends_on:
       postgres:

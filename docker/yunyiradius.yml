@@ -1,7 +1,7 @@
 system:
   appid: "YunyiRADIUS"
   location: "Asia/Shanghai"
-  workdir: "/opt/toughradius"
+  workdir: "/opt/yunyiradius"
   debug: false
 
 web:
@@ -36,7 +36,7 @@ radiusd:
 logger:
   mode: "production"
   file_enable: true
-  filename: "/opt/toughradius/data/logs/yunyiradius.log"
+  filename: "/opt/yunyiradius/data/logs/yunyiradius.log"
 
 influxdb:
   enabled: true

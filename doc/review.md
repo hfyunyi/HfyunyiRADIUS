@@ -100,7 +100,7 @@
 - **项目介绍**：`docs/PROJECT_INTRO.md`（核心差异对比）
 
 ### 16:00 代码修复
-- **默认 workdir**：`/opt/toughradius` → `/opt/yunyiradius`
+- **默认 workdir**：`/opt/yunyiradius` → `/opt/yunyiradius`
 - **Portal 明文密码**：`portalLogin` 增加 `user.Password != req.Password` fallback
 - **收入统计过滤**：`status='paid'` 过滤掉 pending/failed
 
