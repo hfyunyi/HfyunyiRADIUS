@@ -1,57 +1,54 @@
-system:
-  appid: "YunyiRADIUS"
-  location: "Asia/Shanghai"
-  workdir: "/opt/yunyiradius"
-  debug: false
-
-web:
-  host: "0.0.0.0"
-  port: 1816
-  tls_port: 1817
-  secret: "CHANGE_ME_JWT_SECRET_32_CHARS_MIN"
-
 database:
-  type: "postgres"
-  host: "postgres"
-  port: 5432
-  name: "yunyiradius"
-  user: "yunyiradius"
-  passwd: "CHANGE_ME_DB_PASSWORD"
-  max_conn: 100
-  idle_conn: 10
   debug: false
-
-radiusd:
+  host: 127.0.0.1
+  idle_conn: 10
+  max_conn: 100
+  name: yunyiradius
+  passwd: yunyiradius_pg_2024
+  port: 5432
+  type: postgres
+  user: yunyiradius
+influxdb:
+  batch_size: 100
+  bucket: alick
   enabled: true
-  host: "0.0.0.0"
-  auth_port: 1812
+  flush_interval: 10s
+  org: alick
+  token: bK-LUt0Jm4qJowkvXn73xUMipy6jVxgL0-anLSv6xDL1CfbcusVnHqsbtpCtBg3KevWWGJuGCY2lb_LI4J92SQ==
+  url: http://localhost:18086
+logger:
+  file_enable: true
+  filename: /opt/toughradius/data/logs/yunyiradius.log
+  mode: development
+radiusd:
   acct_port: 1813
+  auth_port: 1812
+  debug: true
+  enabled: true
+  host: 0.0.0.0
+  radsec_ca_cert: private/ca.crt
+  radsec_cert: private/radsec.tls.crt
+  radsec_key: private/radsec.tls.key
   radsec_port: 2083
   radsec_worker: 100
-  radsec_ca_cert: "private/ca.crt"
-  radsec_cert: "private/radsec.tls.crt"
-  radsec_key: "private/radsec.tls.key"
-  debug: false
-
-logger:
-  mode: "production"
-  file_enable: true
-  filename: "/opt/yunyiradius/data/logs/yunyiradius.log"
-
-influxdb:
-  enabled: true
-  url: "http://influxdb:8086"
-  token: "CHANGE_ME_INFLUX_TOKEN"
-  org: "yunyiradius"
-  bucket: "radius_metrics"
-  batch_size: 100
-  flush_interval: 10s
-
 redis:
-  enabled: true
-  addr: "redis:6379"
-  password: "CHANGE_ME_REDIS_PASSWORD"
+  addr: 127.0.0.1:6379
   db: 0
-  pool_size: 20
+  dial_timeout: 5s
+  enabled: true
+  key_prefix: 'yunyi:'
   min_idle_conns: 5
-  key_prefix: "yunyi:"
+  password: yunyiradius_redis_2024
+  pool_size: 20
+  read_timeout: 3s
+  write_timeout: 3s
+system:
+  appid: YunyiRADIUS
+  debug: true
+  location: Asia/Shanghai
+  workdir: /opt/toughradius
+web:
+  host: 0.0.0.0
+  port: 1816
+  secret: 9b6de5cc-0731-1203-xxtt-0f568ac9da37
+  tls_port: 1817
