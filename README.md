@@ -157,7 +157,7 @@ chmod +x install.sh && ./install.sh
 ```
 管理后台: http://服务器IP:1816/admin
 用户名:   admin
-密码:     admin123
+密码:     admin
 首次登录后务必修改密码！
 ```
 
