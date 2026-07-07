@@ -31,6 +31,9 @@ rand_hex()  { openssl rand -hex 16 2>/dev/null || cat /dev/urandom | tr -dc 'a-f
 rand_b64()  { openssl rand -base64 32 2>/dev/null || cat /dev/urandom | tr -dc 'A-Za-z0-9+/' | head -c 44; }
 rand_pass() { cat /dev/urandom | tr -dc 'A-Za-z0-9' | head -c 16; }
 get_ips()   { ip -o addr show 2>/dev/null | grep 'inet ' | grep -v '127.0.0.1' | awk '{print $4}' | cut -d/ -f1 | tr '\n' ' ' | sed 's/ $//'; }
+yml_val()   { grep "^  ${1}:" yunyiradius.yml 2>/dev/null | head -1 | awk '{print $2}' | tr -d '"'"'" | sed 's/^"//;s/"$//'; }
+# REINSTALL_MODE: 0=新安装 2=保留数据重装
+REINSTALL_MODE=0
 
 # ---- 1. 检查 Docker ----
 if ! command -v docker &>/dev/null; then
@@ -85,6 +88,7 @@ if [ $EXISTING -eq 1 ]; then
         2)
             echo -e "${GREEN}  保留数据，仅更新配置...${NC}"
             docker compose down 2>/dev/null || true
+            REINSTALL_MODE=2
             ;;
         3)
             echo -e "${RED}  卸载中...${NC}"
@@ -109,6 +113,25 @@ if [ $EXISTING -eq 1 ]; then
 fi
 
 # ---- 3. 交互式配置 ----
+# 保留数据重装时，从现有配置读取旧值作为默认值（避免密码不匹配）
+if [ $REINSTALL_MODE -eq 2 ] && [ -f "yunyiradius.yml" ]; then
+    echo -e "${GREEN}  检测到现有配置，读取旧值作为默认值（直接回车=保留）${NC}"
+    OLD_DB=$(yml_val "passwd"; true)
+    OLD_REDIS=$(yml_val "password"; true)
+    OLD_JWT=$(yml_val "secret"; true)
+    OLD_PORT=$(yml_val "port"; true)
+    OLD_INFLUX=$(yml_val "enabled"; true)
+    OLD_ORG=$(yml_val "org"; true)
+    OLD_BUCKET=$(yml_val "bucket"; true)
+    OLD_TOKEN=$(yml_val "token"; true)
+fi
+DEF_DB="${OLD_DB:-$(rand_pass)}"
+DEF_REDIS="${OLD_REDIS:-$(rand_pass)}"
+DEF_JWT="${OLD_JWT:-$(rand_hex)}"
+DEF_PORT="${OLD_PORT:-1816}"
+DEF_ORG="${OLD_ORG:-yunyiradius}"
+DEF_BUCKET="${OLD_BUCKET:-radius_metrics}"
+
 echo ""
 echo -e "${GREEN}----------------------------------------${NC}"
 echo -e "${GREEN}  配置向导（回车=使用推荐默认值）${NC}"
@@ -116,32 +139,36 @@ echo -e "${GREEN}----------------------------------------${NC}"
 echo ""
 
 echo -e "${YELLOW}>>> 数据库配置${NC}"
-prompt "  数据库密码"          "$(rand_pass)"   DB_PASS
+prompt "  数据库密码"          "$DEF_DB"     DB_PASS
 echo ""
 
 echo -e "${YELLOW}>>> Redis 配置${NC}"
-prompt "  Redis 密码"          "$(rand_pass)"   REDIS_PASS
+prompt "  Redis 密码"          "$DEF_REDIS"  REDIS_PASS
 echo ""
 
 echo -e "${YELLOW}>>> Web 管理后台${NC}"
-prompt "  JWT 签名密钥（安装后勿改）"  "$(rand_hex)"    WEB_SECRET
-prompt "  管理后台端口"         "1816"          WEB_PORT
+prompt "  JWT 签名密钥（安装后勿改）"  "$DEF_JWT"   WEB_SECRET
+prompt "  管理后台端口"         "$DEF_PORT"   WEB_PORT
 echo ""
 
 echo -e "${YELLOW}>>> InfluxDB 指标上报（可选）${NC}"
+# InfluxDB 默认值：保留旧启用状态
+if [ -n "$OLD_INFLUX" ] && [ "$OLD_INFLUX" = "true" ]; then DEF_INFLX="y"; else DEF_INFLX="n"; fi
 read -p "$(echo -e "${CYAN}  是否启用 InfluxDB?${NC} [${YELLOW}y/N${NC}]: ")" inflx
+if [ -z "$inflx" ] && [ "$DEF_INFLX" = "y" ]; then inflx="y"; fi
 if [ "$inflx" = "y" ] || [ "$inflx" = "Y" ]; then
     INFLUX_ENABLED="true"
+    DEF_TOKEN="${OLD_TOKEN:-$(rand_b64)}"
     prompt "  InfluxDB 管理员密码"  "$(rand_pass)"   INFLUX_PASS
-    prompt "  InfluxDB API Token"   "$(rand_b64)"    INFLUX_TOKEN
-    prompt "  InfluxDB 组织名"      "yunyiradius"    INFLUX_ORG
-    prompt "  InfluxDB 存储桶名"    "radius_metrics" INFLUX_BUCKET
+    prompt "  InfluxDB API Token"   "$DEF_TOKEN"     INFLUX_TOKEN
+    prompt "  InfluxDB 组织名"      "$DEF_ORG"       INFLUX_ORG
+    prompt "  InfluxDB 存储桶名"    "$DEF_BUCKET"    INFLUX_BUCKET
     INFLUX_URL="http://influxdb:8086"
 else
     INFLUX_ENABLED="false"
-    INFLUX_TOKEN="skip"
-    INFLUX_ORG="yunyiradius"
-    INFLUX_BUCKET="radius_metrics"
+    INFLUX_TOKEN="${OLD_TOKEN:-skip}"
+    INFLUX_ORG="${OLD_ORG:-yunyiradius}"
+    INFLUX_BUCKET="${OLD_BUCKET:-radius_metrics}"
     INFLUX_PASS="skip"
     INFLUX_URL="http://influxdb:8086"
     echo -e "  ${GREEN}已跳过 InfluxDB（后续可在 yunyiradius.yml 中开启）${NC}"
