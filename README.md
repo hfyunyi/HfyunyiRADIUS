@@ -154,12 +154,24 @@ chmod +x install.sh && ./install.sh
 
 ## 默认账号
 
+首次启动时系统自动生成随机密码，通过日志获取：
+
+```bash
+# Docker 部署
+docker compose logs app | grep generated_password
+
+# 二进制部署
+journalctl -u yunyiradius | grep generated_password
 ```
-管理后台: http://服务器IP:1816/admin
-用户名:   admin
-密码:     admin
-首次登录后务必修改密码！
+
+输出示例：
 ```
+created bootstrap super admin 'admin' with a random password
+  username: admin
+  generated_password: xxxxxxxxxxxxxxxx
+```
+
+> ⚠ 首次登录后务必修改密码！管理后台 → 右上角头像 → 账户设置。
 
 # 系统截图
 
