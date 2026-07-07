@@ -63,9 +63,10 @@ if [ $EXISTING -eq 1 ]; then
     echo ""
     echo "  1) 全新安装 — 删除所有容器/数据/配置，从头开始"
     echo "  2) 保留数据重装 — 仅更新配置文件，保留数据库和持久化数据"
-    echo "  3) 取消 — 退出，不做任何操作"
+    echo "  3) 卸载 — 停止并彻底删除所有容器、卷、网络、配置"
+    echo "  4) 取消 — 退出，不做任何操作"
     echo ""
-    read -p "$(echo -e "${CYAN}  请选择 [1/2/3]${NC}: ")" reinstall
+    read -p "$(echo -e "${CYAN}  请选择 [1/2/3/4]${NC}: ")" reinstall
     case "$reinstall" in
         1)
             echo -e "${RED}  清理中...${NC}"
@@ -84,6 +85,20 @@ if [ $EXISTING -eq 1 ]; then
             docker compose down 2>/dev/null || true
             ;;
         3)
+            echo -e "${RED}  卸载中...${NC}"
+            docker compose down --volumes --remove-orphans 2>/dev/null || true
+            for c in yunyiradius-app yunyiradius-postgres yunyiradius-redis yunyiradius-influxdb; do
+                docker rm -f "$c" 2>/dev/null || true
+            done
+            for v in $(docker volume ls -q 2>/dev/null | grep -E "pg_data|redis_data|app_data|influx"); do
+                docker volume rm "$v" 2>/dev/null || true
+            done
+            docker network rm docker_default 2>/dev/null || true
+            rm -f docker-compose.yml yunyiradius.yml
+            echo -e "${GREEN}  YunyiRADIUS 已卸载${NC}"
+            exit 0
+            ;;
+        4)
             echo "  已取消"
             exit 0
             ;;

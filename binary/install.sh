@@ -57,9 +57,10 @@ if [ $EXISTING -eq 1 ]; then
     echo ""
     echo "  1) 全新安装 — 停止服务，删除所有数据/配置，从头开始"
     echo "  2) 保留数据重装 — 仅更新二进制和配置，保留数据库和持久化数据"
-    echo "  3) 取消 — 退出，不做任何操作"
+    echo "  3) 卸载 — 停止服务并彻底删除所有文件"
+    echo "  4) 取消 — 退出，不做任何操作"
     echo ""
-    read -p "$(echo -e "${CYAN}  请选择 [1/2/3]${NC}: ")" reinstall
+    read -p "$(echo -e "${CYAN}  请选择 [1/2/3/4]${NC}: ")" reinstall
     case "$reinstall" in
         1)
             echo -e "${RED}  清理中...${NC}"
@@ -76,6 +77,16 @@ if [ $EXISTING -eq 1 ]; then
             systemctl stop yunyiradius 2>/dev/null || true
             ;;
         3)
+            echo -e "${RED}  卸载中...${NC}"
+            systemctl stop yunyiradius 2>/dev/null || true
+            systemctl disable yunyiradius 2>/dev/null || true
+            rm -f /etc/systemd/system/yunyiradius.service
+            rm -rf "$INSTALL_DIR"
+            systemctl daemon-reload
+            echo -e "${GREEN}  YunyiRADIUS 已卸载${NC}"
+            exit 0
+            ;;
+        4)
             echo "  已取消"
             exit 0
             ;;
