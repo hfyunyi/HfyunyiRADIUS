@@ -271,16 +271,27 @@ docker compose up -d
 sleep 10
 docker compose ps
 
-echo ""
-echo -e "${GREEN}========================================${NC}"
-echo -e "${GREEN}   安装完成！${NC}"
-echo -e "${GREEN}   管理后台: http://<服务器IP>:${WEB_PORT}/admin${NC}"
-echo -e "${YELLOW}   账号: admin（密码随机生成，运行下方命令获取）${NC}"
-echo -e "${GREEN}========================================${NC}"
-echo ""
-echo -e "${YELLOW}  ↓ 获取初始密码 ↓${NC}"
-echo "  docker compose logs app | grep generated_password"
-echo ""
+	# Wait for app to start and grab the random admin password
+	echo ""
+	echo -e "${YELLOW}Waiting for app to start and fetch admin password...${NC}"
+	for i in $(seq 1 15); do
+	    ADMIN_PWD=$(docker compose logs app 2>/dev/null | grep "generated_password" | grep -oP "generated_password\S*\s+\K.*" | tail -1)
+	    if [ -n "$ADMIN_PWD" ]; then break; fi
+	    sleep 2
+	done
+
+	echo ""
+	echo -e "${GREEN}========================================${NC}"
+	echo -e "${GREEN}   Installation Complete!${NC}"
+	echo -e "${GREEN}   Admin URL: http://<server-ip>:${WEB_PORT}/admin${NC}"
+	if [ -n "$ADMIN_PWD" ]; then
+	    echo -e "${GREEN}   Username: admin    Password: ${YELLOW}${ADMIN_PWD}${NC}"
+	    echo -e "${YELLOW}   !! Change password after first login !!${NC}"
+	else
+	    echo -e "${YELLOW}   Username: admin (run: docker compose logs app | grep generated_password)${NC}"
+	fi
+	echo -e "${GREEN}========================================${NC}"
+	echo ""
 
 if [ "$INFLUX_ENABLED" = "true" ]; then
     echo "InfluxDB UI: http://<服务器IP>:18086  (用户: admin)"

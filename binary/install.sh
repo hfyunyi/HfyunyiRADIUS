@@ -207,15 +207,27 @@ systemctl start yunyiradius
 sleep 3
 systemctl status yunyiradius --no-pager -l
 
-echo ""
-echo -e "${GREEN}========================================${NC}"
-echo -e "${GREEN}   安装完成！${NC}"
-echo -e "${GREEN}   管理后台: http://<服务器IP>:${WEB_PORT}/admin${NC}"
-echo -e "${YELLOW}   账号: admin（密码随机生成，运行下方命令获取）${NC}"
-echo -e "${GREEN}========================================${NC}"
-echo ""
-echo -e "${YELLOW}  ↓ 获取初始密码 ↓${NC}"
-echo "  journalctl -u yunyiradius | grep generated_password"
+	# Wait for app to start and grab the random admin password
+	echo ""
+	echo -e "${YELLOW}Waiting for app to start and fetch admin password...${NC}"
+	for i in $(seq 1 10); do
+	    ADMIN_PWD=$(journalctl -u yunyiradius --no-pager 2>/dev/null | grep "generated_password" | grep -oP "generated_password\S*\s+\K.*" | tail -1)
+	    if [ -n "$ADMIN_PWD" ]; then break; fi
+	    sleep 2
+	done
+
+	echo ""
+	echo -e "${GREEN}========================================${NC}"
+	echo -e "${GREEN}   Installation Complete!${NC}"
+	echo -e "${GREEN}   Admin URL: http://<server-ip>:${WEB_PORT}/admin${NC}"
+	if [ -n "$ADMIN_PWD" ]; then
+	    echo -e "${GREEN}   Username: admin    Password: ${YELLOW}${ADMIN_PWD}${NC}"
+	    echo -e "${YELLOW}   !! Change password after first login !!${NC}"
+	else
+	    echo -e "${YELLOW}   Username: admin (run: journalctl -u yunyiradius | grep generated_password)${NC}"
+	fi
+	echo -e "${GREEN}========================================${NC}"
+	echo ""
 echo "常用命令:"
 echo "  查看日志: journalctl -u yunyiradius -f"
 echo "  重启:     systemctl restart yunyiradius"
