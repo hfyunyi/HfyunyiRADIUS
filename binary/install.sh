@@ -6,113 +6,216 @@ set -e
 # 适用: CentOS 7+/Ubuntu 18.04+/Debian 10+
 # ============================================
 
-RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; NC='\033[0m'
+RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'; NC='\033[0m'
 INSTALL_DIR="/opt/yunyiradius"
 
 echo -e "${GREEN}========================================${NC}"
-echo -e "${GREEN}   YunyiRADIUS 二进制安装脚本             ${NC}"
+echo -e "${GREEN}   YunyiRADIUS 二进制安装脚本           ${NC}"
 echo -e "${GREEN}========================================${NC}"
 echo ""
 
-# 0. 检查架构
+# ---- 工具函数 ----
+prompt() {
+    local desc="$1" default="$2" var="$3"
+    if [ -n "$default" ]; then
+        read -p "$(echo -e "${CYAN}${desc}${NC} [${YELLOW}${default}${NC}]: ")" val
+    else
+        read -p "$(echo -e "${CYAN}${desc}${NC}: ")" val
+    fi
+    if [ -z "$val" ] && [ -n "$default" ]; then
+        val="$default"
+    fi
+    eval "$var='$val'"
+}
+
+rand_hex()  { openssl rand -hex 16 2>/dev/null || cat /dev/urandom | tr -dc 'a-f0-9' | head -c 32; }
+rand_b64()  { openssl rand -base64 32 2>/dev/null || cat /dev/urandom | tr -dc 'A-Za-z0-9+/' | head -c 44; }
+rand_pass() { cat /dev/urandom | tr -dc 'A-Za-z0-9' | head -c 16; }
+
+# ---- 1. 架构检查 ----
 ARCH=$(uname -m)
 if [ "$ARCH" != "x86_64" ]; then
     echo -e "${RED}错误: 仅支持 x86_64 架构${NC}"
     exit 1
 fi
 
-# 1. 创建目录
-echo -e "${YELLOW}[1/6] 创建目录...${NC}"
+# ---- 2. 创建目录 ----
+echo -e "${YELLOW}[环境] 创建目录...${NC}"
 mkdir -p $INSTALL_DIR/{bin,conf,data/{logs,wal,backup},private}
 echo "  安装目录: $INSTALL_DIR"
 
-# 2. 复制文件
-echo -e "${YELLOW}[2/6] 复制文件...${NC}"
+# ---- 3. 交互式配置 ----
+echo ""
+echo -e "${GREEN}----------------------------------------${NC}"
+echo -e "${GREEN}  配置向导（回车=使用推荐默认值）${NC}"
+echo -e "${GREEN}----------------------------------------${NC}"
+echo ""
+
+# -- 数据库 --
+echo -e "${YELLOW}>>> 数据库配置${NC}"
+prompt "  数据库地址"         "127.0.0.1"     DB_HOST
+prompt "  数据库端口"         "5432"          DB_PORT
+prompt "  数据库用户名"       "yunyiradius"   DB_USER
+prompt "  数据库名"           "yunyiradius"   DB_NAME
+prompt "  数据库密码"         "$(rand_pass)"  DB_PASS
+echo ""
+
+# -- Redis --
+echo -e "${YELLOW}>>> Redis 配置${NC}"
+prompt "  Redis 地址"         "127.0.0.1:6379" REDIS_ADDR
+prompt "  Redis 密码"         "$(rand_pass)"   REDIS_PASS
+echo ""
+
+# -- Web --
+echo -e "${YELLOW}>>> Web 管理后台${NC}"
+prompt "  JWT 签名密钥（安装后勿改）"  "$(rand_hex)"  WEB_SECRET
+prompt "  管理后台端口"       "1816"          WEB_PORT
+echo ""
+
+# -- InfluxDB（可选）--
+echo -e "${YELLOW}>>> InfluxDB 指标上报（可选，需自行安装 InfluxDB）${NC}"
+read -p "$(echo -e "${CYAN}  是否启用 InfluxDB?${NC} [${YELLOW}y/N${NC}]: ")" inflx
+if [ "$inflx" = "y" ] || [ "$inflx" = "Y" ]; then
+    INFLUX_ENABLED="true"
+    prompt "  InfluxDB 地址"      "http://localhost:8086"  INFLUX_URL
+    prompt "  InfluxDB API Token"  "$(rand_b64)"            INFLUX_TOKEN
+    prompt "  InfluxDB 组织名"     "yunyiradius"            INFLUX_ORG
+    prompt "  InfluxDB 存储桶名"   "radius_metrics"         INFLUX_BUCKET
+    echo ""
+    echo -e "  ${YELLOW}提示: 如尚未安装 InfluxDB，可执行:${NC}"
+    echo "    docker run -d --name=influxdb --restart=unless-stopped \\"
+    echo "      -p 8086:8086 \\"
+    echo "      -e DOCKER_INFLUXDB_INIT_MODE=setup \\"
+    echo "      -e DOCKER_INFLUXDB_INIT_USERNAME=admin \\"
+    echo "      -e DOCKER_INFLUXDB_INIT_PASSWORD=<你的密码> \\"
+    echo "      -e DOCKER_INFLUXDB_INIT_ORG=${INFLUX_ORG} \\"
+    echo "      -e DOCKER_INFLUXDB_INIT_BUCKET=${INFLUX_BUCKET} \\"
+    echo "      -e DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=${INFLUX_TOKEN} \\"
+    echo "      influxdb:2.7"
+else
+    INFLUX_ENABLED="false"
+    INFLUX_TOKEN="skip"
+    INFLUX_ORG="yunyiradius"
+    INFLUX_BUCKET="radius_metrics"
+    INFLUX_URL="http://localhost:18086"
+    echo -e "  ${GREEN}已跳过 InfluxDB（后续可在配置文件中开启）${NC}"
+fi
+echo ""
+
+# ---- 4. 复制文件 ----
+echo -e "${GREEN}----------------------------------------${NC}"
+echo -e "${GREEN}  安装文件...${NC}"
+echo -e "${GREEN}----------------------------------------${NC}"
+
 cp yunyiradius $INSTALL_DIR/bin/
 chmod +x $INSTALL_DIR/bin/yunyiradius
-cp yunyiradius.yml $INSTALL_DIR/conf/
-echo "  二进制: $INSTALL_DIR/bin/yunyiradius"
-echo "  配置: $INSTALL_DIR/conf/yunyiradius.yml"
+echo -e "  ${GREEN}✓ 二进制 → $INSTALL_DIR/bin/yunyiradius${NC}"
 
-# 3. 创建 systemd 服务
-echo -e "${YELLOW}[3/6] 安装 systemd 服务...${NC}"
+# 写入配置
+cat > $INSTALL_DIR/conf/yunyiradius.yml << YMLEOF
+database:
+  debug: false
+  host: ${DB_HOST}
+  idle_conn: 10
+  max_conn: 100
+  name: ${DB_NAME}
+  passwd: ${DB_PASS}
+  port: ${DB_PORT}
+  type: postgres
+  user: ${DB_USER}
+influxdb:
+  batch_size: 100
+  bucket: ${INFLUX_BUCKET}
+  enabled: ${INFLUX_ENABLED}
+  flush_interval: 10s
+  org: ${INFLUX_ORG}
+  token: ${INFLUX_TOKEN}
+  url: ${INFLUX_URL}
+logger:
+  file_enable: true
+  filename: /opt/yunyiradius/data/logs/yunyiradius.log
+  mode: development
+radiusd:
+  acct_port: 1813
+  auth_port: 1812
+  debug: true
+  enabled: true
+  host: 0.0.0.0
+  radsec_ca_cert: private/ca.crt
+  radsec_cert: private/radsec.tls.crt
+  radsec_key: private/radsec.tls.key
+  radsec_port: 2083
+  radsec_worker: 100
+redis:
+  addr: ${REDIS_ADDR}
+  db: 0
+  dial_timeout: 5s
+  enabled: true
+  key_prefix: 'yunyi:'
+  min_idle_conns: 5
+  password: ${REDIS_PASS}
+  pool_size: 20
+  read_timeout: 3s
+  write_timeout: 3s
+system:
+  appid: YunyiRADIUS
+  debug: true
+  location: Asia/Shanghai
+  workdir: /opt/yunyiradius
+web:
+  host: 0.0.0.0
+  port: ${WEB_PORT}
+  secret: ${WEB_SECRET}
+  tls_port: 1817
+YMLEOF
+echo -e "  ${GREEN}✓ 配置 → $INSTALL_DIR/conf/yunyiradius.yml${NC}"
+
+# 安装 systemd 服务
 cp yunyiradius.service /etc/systemd/system/
 sed -i "s|INSTALL_DIR|$INSTALL_DIR|g" /etc/systemd/system/yunyiradius.service
 systemctl daemon-reload
-echo "  服务文件: /etc/systemd/system/yunyiradius.service"
+echo -e "  ${GREEN}✓ systemd 服务${NC}"
 
-# 4. 提示修改配置
+# ---- 5. 确认并启动 ----
 echo ""
-echo -e "${YELLOW}[4/6] 配置修改 - 请编辑 $INSTALL_DIR/conf/yunyiradius.yml${NC}"
+echo -e "${GREEN}----------------------------------------${NC}"
+echo -e "${GREEN}  配置摘要${NC}"
+echo -e "${GREEN}----------------------------------------${NC}"
+echo "  数据库:        ${DB_HOST}:${DB_PORT}/${DB_NAME} (${DB_USER})"
+echo "  Redis:         ${REDIS_ADDR}"
+echo "  Web 端口:      ${WEB_PORT}"
+echo "  JWT 密钥:      ${WEB_SECRET:0:16}..."
+if [ "$INFLUX_ENABLED" = "true" ]; then
+    echo "  InfluxDB:      已启用 → ${INFLUX_URL}"
+    echo "  InfluxDB Token: ${INFLUX_TOKEN:0:20}..."
+else
+    echo "  InfluxDB:      未启用"
+fi
 echo ""
-echo "  === 必改项 ==="
-echo "  database.passwd  : 数据库密码"
-echo "  redis.password   : Redis 密码"
-echo "  web.secret       : JWT 签名密钥（至少32字符随机串，安装后勿改，改后所有用户需重新登录）"
-echo ""
-echo "  === InfluxDB 配置（可选）==="
-echo "  influxdb.enabled : 设为 true 开启 InfluxDB 指标上报"
-echo "  influxdb.url     : InfluxDB 地址（默认 http://localhost:8086）"
-echo "  influxdb.token   : InfluxDB API Token（见下方获取方式）"
-echo "  influxdb.org     : InfluxDB 组织名（默认 yunyiradius）"
-echo "  influxdb.bucket  : InfluxDB 存储桶名（默认 radius_metrics）"
-echo ""
-echo "  === InfluxDB Token 获取方式 ==="
-echo "  方式1 - InfluxDB UI:"
-echo "    浏览器访问 http://<InfluxDB_IP>:8086"
-echo "    登录 → 点左侧 Load Data → Tokens → 复制管理员 Token"
-echo ""
-echo "  方式2 - InfluxDB CLI:"
-echo "    influx auth list --org yunyiradius --token <初始Token>"
-echo ""
-echo "  方式3 - Docker 安装时预设:"
-echo "    在 docker-compose.yml 中设置 DOCKER_INFLUXDB_INIT_ADMIN_TOKEN"
-echo "    启动后该值即为 API Token"
-echo ""
-echo "  === 生成安全随机密码 ==="
-echo "  openssl rand -hex 16          # 32字符随机密钥（适合 web.secret）"
-echo "  openssl rand -base64 32       # Base64 Token（适合 influxdb.token）"
-echo "  tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 16  # 16字符密码"
-echo ""
-echo "  === 安装 InfluxDB（如未安装）==="
-echo "  Docker 方式（推荐）:"
-echo "    docker run -d --name=influxdb --restart=unless-stopped \\"
-echo "      -p 8086:8086 \\"
-echo "      -v influxdb_data:/var/lib/influxdb2 \\"
-echo "      -e DOCKER_INFLUXDB_INIT_MODE=setup \\"
-echo "      -e DOCKER_INFLUXDB_INIT_USERNAME=admin \\"
-echo "      -e DOCKER_INFLUXDB_INIT_PASSWORD=<你的密码> \\"
-echo "      -e DOCKER_INFLUXDB_INIT_ORG=yunyiradius \\"
-echo "      -e DOCKER_INFLUXDB_INIT_BUCKET=radius_metrics \\"
-echo "      -e DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=<你的Token> \\"
-echo "      influxdb:2.7"
-echo ""
-read -p "已修改配置? (y/n) " -r
-if [[ ! $REPLY =~ ^[Yy]$ ]]; then
-    echo "请先修改配置后再运行本脚本"
-    exit 1
+
+read -p "$(echo -e "${CYAN}确认配置无误，立即启动服务?${NC} [${YELLOW}Y/n${NC}]: ")" start
+if [ "$start" = "n" ] || [ "$start" = "N" ]; then
+    echo "已跳过启动。配置已保存至 $INSTALL_DIR/conf/yunyiradius.yml"
+    echo "稍后执行: systemctl start yunyiradius"
+    exit 0
 fi
 
-# 5. 启动服务
-echo -e "${YELLOW}[5/6] 启动服务...${NC}"
+echo ""
+echo -e "${YELLOW}启动服务...${NC}"
 systemctl enable yunyiradius
 systemctl start yunyiradius
 sleep 3
-
-# 6. 检查状态
-echo -e "${YELLOW}[6/6] 检查状态...${NC}"
 systemctl status yunyiradius --no-pager -l
 
 echo ""
 echo -e "${GREEN}========================================${NC}"
-echo -e "${GREEN}   安装完成！                              ${NC}"
-echo -e "${GREEN}   管理后台: http://<服务器IP>:1816/admin    ${NC}"
-echo -e "${GREEN}   默认账号: admin / admin              ${NC}"
+echo -e "${GREEN}   安装完成！${NC}"
+echo -e "${GREEN}   管理后台: http://<服务器IP>:${WEB_PORT}/admin${NC}"
+echo -e "${GREEN}   默认账号: admin / admin${NC}"
 echo -e "${GREEN}========================================${NC}"
 echo ""
 echo "常用命令:"
 echo "  查看日志: journalctl -u yunyiradius -f"
-echo "  重启服务: systemctl restart yunyiradius"
-echo "  停止服务: systemctl stop yunyiradius"
-echo "  启动服务: systemctl start yunyiradius"
-echo "  查看状态: systemctl status yunyiradius"
+echo "  重启:     systemctl restart yunyiradius"
+echo "  停止:     systemctl stop yunyiradius"
+echo "  状态:     systemctl status yunyiradius"

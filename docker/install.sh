@@ -6,102 +6,295 @@ set -e
 # 适用: CentOS 7+/Ubuntu 18.04+/Debian 10+
 # ============================================
 
-RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; NC='\033[0m'
+RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'; NC='\033[0m'
 
 echo -e "${GREEN}========================================${NC}"
 echo -e "${GREEN}   YunyiRADIUS Docker 一键安装脚本       ${NC}"
 echo -e "${GREEN}========================================${NC}"
 echo ""
 
-# 1. 检查 Docker
+# ---- 工具函数 ----
+# 提示输入，显示默认值，回车=使用默认值，输入 - = 跳过（留空/禁用）
+prompt() {
+    local desc="$1" default="$2" var="$3"
+    if [ -n "$default" ]; then
+        read -p "$(echo -e "${CYAN}${desc}${NC} [${YELLOW}${default}${NC}]: ")" val
+    else
+        read -p "$(echo -e "${CYAN}${desc}${NC}: ")" val
+    fi
+    if [ -z "$val" ] && [ -n "$default" ]; then
+        val="$default"
+    fi
+    eval "$var='$val'"
+}
+
+# 生成随机密钥
+rand_hex()  { openssl rand -hex 16 2>/dev/null || cat /dev/urandom | tr -dc 'a-f0-9' | head -c 32; }
+rand_b64()  { openssl rand -base64 32 2>/dev/null || cat /dev/urandom | tr -dc 'A-Za-z0-9+/' | head -c 44; }
+rand_pass() { cat /dev/urandom | tr -dc 'A-Za-z0-9' | head -c 16; }
+
+# ---- 1. 检查 Docker ----
 if ! command -v docker &>/dev/null; then
-    echo -e "${YELLOW}[1/6] 安装 Docker...${NC}"
+    echo -e "${YELLOW}[环境] 安装 Docker...${NC}"
     curl -fsSL https://get.docker.com | bash
     systemctl enable docker && systemctl start docker
 else
-    echo -e "${GREEN}[1/6] Docker 已安装${NC}"
+    echo -e "${GREEN}[环境] Docker 已安装${NC}"
 fi
 
-# 2. 检查 Docker Compose
 if ! docker compose version &>/dev/null 2>&1; then
-    echo -e "${YELLOW}[2/6] 安装 Docker Compose...${NC}"
+    echo -e "${YELLOW}[环境] 安装 Docker Compose...${NC}"
     curl -SL "https://github.com/docker/compose/releases/latest/download/docker-compose-$(uname -s)-$(uname -m)" \
         -o /usr/local/bin/docker-compose
     chmod +x /usr/local/bin/docker-compose
 else
-    echo -e "${GREEN}[2/6] Docker Compose 已安装${NC}"
+    echo -e "${GREEN}[环境] Docker Compose 已安装${NC}"
 fi
 
-# 3. 提示修改配置
+# ---- 2. 交互式配置 ----
 echo ""
-echo -e "${YELLOW}[3/6] 配置修改 - 请先编辑以下文件中的密码和密钥:${NC}"
+echo -e "${GREEN}----------------------------------------${NC}"
+echo -e "${GREEN}  配置向导（回车=使用推荐默认值）${NC}"
+echo -e "${GREEN}----------------------------------------${NC}"
 echo ""
-echo "  === 文件清单 ==="
-echo "  1. yunyiradius.yml     — 主配置文件"
-echo "  2. docker-compose.yml  — 容器编排（数据库密码/Redis密码/InfluxDB密码）"
+
+# -- 数据库 --
+echo -e "${YELLOW}>>> 数据库配置${NC}"
+prompt "  数据库密码"          "$(rand_pass)"   DB_PASS
 echo ""
-echo "  === yunyiradius.yml 必改项 ==="
-echo "  database.passwd   : 数据库密码（需与 docker-compose.yml 中 POSTGRES_PASSWORD 一致）"
-echo "  redis.password    : Redis 密码（需与 docker-compose.yml 中 Redis requirepass 一致）"
-echo "  web.secret        : JWT 签名密钥（至少32字符随机串，安装后勿改，改后所有用户需重新登录）"
-echo "  influxdb.token    : InfluxDB Token（需与 docker-compose.yml 中 DOCKER_INFLUXDB_INIT_ADMIN_TOKEN 一致）"
+
+# -- Redis --
+echo -e "${YELLOW}>>> Redis 配置${NC}"
+prompt "  Redis 密码"          "$(rand_pass)"   REDIS_PASS
 echo ""
-echo "  === docker-compose.yml 必改项 ==="
-echo "  POSTGRES_PASSWORD              : 数据库密码"
-echo "  CHANGE_ME_REDIS_PASSWORD       : Redis 密码（出现2次：redis.command 和 yunyiradius.yml）"
-echo "  DOCKER_INFLUXDB_INIT_PASSWORD  : InfluxDB 管理员密码"
-echo "  DOCKER_INFLUXDB_INIT_ADMIN_TOKEN : InfluxDB API Token（需与 yunyiradius.yml 中 influxdb.token 一致）"
+
+# -- Web --
+echo -e "${YELLOW}>>> Web 管理后台${NC}"
+prompt "  JWT 签名密钥（安装后勿改）"  "$(rand_hex)"    WEB_SECRET
+prompt "  管理后台端口"         "1816"          WEB_PORT
 echo ""
-echo "  === 生成安全随机密码参考 ==="
-echo "  openssl rand -hex 16          # 32字符随机密钥（适合 web.secret）"
-echo "  openssl rand -base64 32       # Base64 Token（适合 influxdb.token）"
-echo "  tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 16  # 16字符密码"
+
+# -- InfluxDB（可选）--
+echo -e "${YELLOW}>>> InfluxDB 指标上报（可选）${NC}"
+read -p "$(echo -e "${CYAN}  是否启用 InfluxDB?${NC} [${YELLOW}y/N${NC}]: ")" inflx
+if [ "$inflx" = "y" ] || [ "$inflx" = "Y" ]; then
+    INFLUX_ENABLED="true"
+    prompt "  InfluxDB 管理员密码"  "$(rand_pass)"   INFLUX_PASS
+    prompt "  InfluxDB API Token"   "$(rand_b64)"    INFLUX_TOKEN
+    prompt "  InfluxDB 组织名"      "yunyiradius"    INFLUX_ORG
+    prompt "  InfluxDB 存储桶名"    "radius_metrics" INFLUX_BUCKET
+    INFLUX_URL="http://influxdb:8086"
+else
+    INFLUX_ENABLED="false"
+    INFLUX_TOKEN="skip"
+    INFLUX_ORG="yunyiradius"
+    INFLUX_BUCKET="radius_metrics"
+    INFLUX_PASS="skip"
+    INFLUX_URL="http://influxdb:8086"
+    echo -e "  ${GREEN}已跳过 InfluxDB（后续可在 yunyiradius.yml 中开启）${NC}"
+fi
 echo ""
-echo "  === InfluxDB 说明 ==="
-echo "  - InfluxDB 默认关闭 (influxdb.enabled: false)，如需开启设为 true"
-echo "  - Token 也可在 InfluxDB 启动后通过 UI 获取: http://<IP>:18086"
-echo "  - 首次登录 InfluxDB UI: 用户名 admin，密码为 DOCKER_INFLUXDB_INIT_PASSWORD"
-echo "  - 登录后进入 Data → Tokens → 复制管理员 Token 填入 yunyiradius.yml"
-echo ""
-read -p "已修改所有密码? (y/n) " -r
-if [[ ! $REPLY =~ ^[Yy]$ ]]; then
-    echo "请先修改配置后再运行本脚本"
-    exit 1
+
+# ---- 3. 写入配置 ----
+echo -e "${GREEN}----------------------------------------${NC}"
+echo -e "${GREEN}  写入配置文件...${NC}"
+echo -e "${GREEN}----------------------------------------${NC}"
+
+# 写入 yunyiradius.yml
+cat > yunyiradius.yml << YMLEOF
+database:
+  debug: false
+  host: postgres
+  idle_conn: 10
+  max_conn: 100
+  name: yunyiradius
+  passwd: ${DB_PASS}
+  port: 5432
+  type: postgres
+  user: yunyiradius
+influxdb:
+  batch_size: 100
+  bucket: ${INFLUX_BUCKET}
+  enabled: ${INFLUX_ENABLED}
+  flush_interval: 10s
+  org: ${INFLUX_ORG}
+  token: ${INFLUX_TOKEN}
+  url: ${INFLUX_URL}
+logger:
+  file_enable: true
+  filename: /opt/yunyiradius/data/logs/yunyiradius.log
+  mode: development
+radiusd:
+  acct_port: 1813
+  auth_port: 1812
+  debug: true
+  enabled: true
+  host: 0.0.0.0
+  radsec_ca_cert: private/ca.crt
+  radsec_cert: private/radsec.tls.crt
+  radsec_key: private/radsec.tls.key
+  radsec_port: 2083
+  radsec_worker: 100
+redis:
+  addr: redis:6379
+  db: 0
+  dial_timeout: 5s
+  enabled: true
+  key_prefix: 'yunyi:'
+  min_idle_conns: 5
+  password: ${REDIS_PASS}
+  pool_size: 20
+  read_timeout: 3s
+  write_timeout: 3s
+system:
+  appid: YunyiRADIUS
+  debug: true
+  location: Asia/Shanghai
+  workdir: /opt/yunyiradius
+web:
+  host: 0.0.0.0
+  port: ${WEB_PORT}
+  secret: ${WEB_SECRET}
+  tls_port: 1817
+YMLEOF
+echo -e "  ${GREEN}✓ yunyiradius.yml${NC}"
+
+# 写入 docker-compose.yml
+cat > docker-compose.yml << DCEOF
+version: '3.8'
+
+services:
+  app:
+    image: registry.cn-hangzhou.aliyuncs.com/hfyunyi/yunyiradius:latest
+    container_name: yunyiradius-app
+    ports:
+      - "${WEB_PORT}:1816"
+      - "1812:1812/udp"
+      - "1813:1813/udp"
+      - "2083:2083"
+    volumes:
+      - ./yunyiradius.yml:/yunyiradius.yml:ro
+      - app_data:/opt/yunyiradius/data
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  postgres:
+    image: registry.cn-hangzhou.aliyuncs.com/hfyunyi/postgres:16-alpine
+    container_name: yunyiradius-postgres
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    environment:
+      POSTGRES_USER: yunyiradius
+      POSTGRES_PASSWORD: ${DB_PASS}
+      POSTGRES_DB: yunyiradius
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U yunyiradius -d yunyiradius"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: registry.cn-hangzhou.aliyuncs.com/hfyunyi/redis:7-alpine
+    container_name: yunyiradius-redis
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --requirepass ${REDIS_PASS} --appendonly yes
+    restart: unless-stopped
+DCEOF
+
+if [ "$INFLUX_ENABLED" = "true" ]; then
+    cat >> docker-compose.yml << DCEOF
+
+  influxdb:
+    image: registry.cn-hangzhou.aliyuncs.com/hfyunyi/influxdb:2.7
+    container_name: yunyiradius-influxdb
+    ports:
+      - "18086:8086"
+    volumes:
+      - influx_data:/var/lib/influxdb2
+      - influx_config:/etc/influxdb2
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: admin
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUX_PASS}
+      DOCKER_INFLUXDB_INIT_ORG: ${INFLUX_ORG}
+      DOCKER_INFLUXDB_INIT_BUCKET: ${INFLUX_BUCKET}
+      DOCKER_INFLUXDB_INIT_RETENTION: 30d
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUX_TOKEN}
+    restart: unless-stopped
+DCEOF
 fi
 
-# 4. 拉取镜像并启动
+cat >> docker-compose.yml << DCEOF
+
+volumes:
+  app_data:
+  pg_data:
+  redis_data:
+DCEOF
+
+if [ "$INFLUX_ENABLED" = "true" ]; then
+    cat >> docker-compose.yml << DCEOF
+  influx_data:
+  influx_config:
+DCEOF
+fi
+echo -e "  ${GREEN}✓ docker-compose.yml${NC}"
+
+# ---- 4. 确认并启动 ----
 echo ""
-echo -e "${YELLOW}[4/6] 拉取镜像并启动...${NC}"
+echo -e "${GREEN}----------------------------------------${NC}"
+echo -e "${GREEN}  配置摘要${NC}"
+echo -e "${GREEN}----------------------------------------${NC}"
+echo "  数据库密码:    ${DB_PASS}"
+echo "  Redis 密码:    ${REDIS_PASS}"
+echo "  Web 端口:      ${WEB_PORT}"
+echo "  JWT 密钥:      ${WEB_SECRET:0:16}..."
+if [ "$INFLUX_ENABLED" = "true" ]; then
+    echo "  InfluxDB:      已启用"
+    echo "  InfluxDB 密码: ${INFLUX_PASS}"
+    echo "  InfluxDB Token: ${INFLUX_TOKEN:0:20}..."
+else
+    echo "  InfluxDB:      未启用"
+fi
+echo ""
+
+read -p "$(echo -e "${CYAN}确认配置无误，立即启动?${NC} [${YELLOW}Y/n${NC}]: ")" start
+if [ "$start" = "n" ] || [ "$start" = "N" ]; then
+    echo "已跳过启动。配置已保存，稍后执行: docker compose up -d"
+    exit 0
+fi
+
+echo ""
+echo -e "${YELLOW}拉取镜像并启动...${NC}"
 docker compose up -d
 
-# 5. 等待服务就绪
-echo ""
-echo -e "${YELLOW}[5/6] 等待服务就绪...${NC}"
-sleep 15
+sleep 10
 docker compose ps
 
-# 6. InfluxDB 初始化验证（如果启用）
 echo ""
-echo -e "${YELLOW}[6/6] InfluxDB 状态检查...${NC}"
-if docker compose exec -T influxdb influx ping --host http://localhost:8086 2>/dev/null; then
-    echo -e "${GREEN}InfluxDB 已就绪${NC}"
-    echo "  UI: http://<服务器IP>:18086"
-    echo "  用户名: admin"
-    echo "  密码: docker-compose.yml 中 DOCKER_INFLUXDB_INIT_PASSWORD"
-else
-    echo -e "${YELLOW}InfluxDB 未响应（可能未启用或仍在初始化），稍后手动检查${NC}"
+echo -e "${GREEN}========================================${NC}"
+echo -e "${GREEN}   安装完成！${NC}"
+echo -e "${GREEN}   管理后台: http://<服务器IP>:${WEB_PORT}/admin${NC}"
+echo -e "${GREEN}   默认账号: admin / admin${NC}"
+echo -e "${GREEN}========================================${NC}"
+
+if [ "$INFLUX_ENABLED" = "true" ]; then
+    echo ""
+    echo -e "InfluxDB UI: http://<服务器IP>:18086  (用户: admin)"
 fi
 
-echo ""
-echo -e "${GREEN}========================================${NC}"
-echo -e "${GREEN}   安装完成！                              ${NC}"
-echo -e "${GREEN}   管理后台: http://<服务器IP>:1816/admin    ${NC}"
-echo -e "${GREEN}   默认账号: admin / admin              ${NC}"
-echo -e "${GREEN}========================================${NC}"
 echo ""
 echo "常用命令:"
 echo "  查看日志: docker compose logs -f app"
 echo "  重启服务: docker compose restart app"
-echo "  停止服务: docker compose down"
-echo "  启动服务: docker compose up -d"
-echo "  查看InfluxDB: docker compose exec influxdb influx ping"
+echo "  停止:     docker compose down"
