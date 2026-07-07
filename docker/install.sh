@@ -324,7 +324,8 @@ if [ "$start" = "n" ] || [ "$start" = "N" ]; then
 fi
 
 echo ""
-echo -e "${YELLOW}拉取镜像并启动...${NC}"
+echo -e "${YELLOW}拉取最新镜像并启动...${NC}"
+docker compose pull
 docker compose up -d
 
 sleep 10
