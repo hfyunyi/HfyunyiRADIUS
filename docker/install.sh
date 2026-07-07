@@ -49,7 +49,49 @@ else
     echo -e "${GREEN}[环境] Docker Compose 已安装${NC}"
 fi
 
-# ---- 2. 交互式配置 ----
+# ---- 2. 检测已有安装 ----
+EXISTING=0
+if docker ps --format '{{.Names}}' 2>/dev/null | grep -q "yunyiradius-"; then EXISTING=1; fi
+if [ -f "docker-compose.yml" ] || [ -f "yunyiradius.yml" ]; then EXISTING=1; fi
+if docker volume ls --format '{{.Name}}' 2>/dev/null | grep -q "pg_data\|redis_data\|app_data\|influx"; then EXISTING=1; fi
+
+if [ $EXISTING -eq 1 ]; then
+    echo ""
+    echo -e "${YELLOW}========================================${NC}"
+    echo -e "${YELLOW}  !! 检测到已有 YunyiRADIUS 安装${NC}"
+    echo -e "${YELLOW}========================================${NC}"
+    echo ""
+    echo "  1) 全新安装 — 删除所有容器/数据/配置，从头开始"
+    echo "  2) 保留数据重装 — 仅更新配置文件，保留数据库和持久化数据"
+    echo "  3) 取消 — 退出，不做任何操作"
+    echo ""
+    read -p "$(echo -e "${CYAN}  请选择 [1/2/3]${NC}: ")" reinstall
+    case "$reinstall" in
+        1)
+            echo -e "${RED}  清理中...${NC}"
+            docker compose down --volumes --remove-orphans 2>/dev/null || true
+            for c in yunyiradius-app yunyiradius-postgres yunyiradius-redis yunyiradius-influxdb; do
+                docker rm -f "$c" 2>/dev/null || true
+            done
+            for v in $(docker volume ls -q 2>/dev/null | grep -E "pg_data|redis_data|app_data|influx"); do
+                docker volume rm "$v" 2>/dev/null || true
+            done
+            rm -f docker-compose.yml yunyiradius.yml
+            echo -e "${GREEN}  清理完成${NC}"
+            ;;
+        2)
+            echo -e "${GREEN}  保留数据，仅更新配置...${NC}"
+            docker compose down 2>/dev/null || true
+            ;;
+        3)
+            echo "  已取消"
+            exit 0
+            ;;
+    esac
+    echo ""
+fi
+
+# ---- 3. 交互式配置 ----
 echo ""
 echo -e "${GREEN}----------------------------------------${NC}"
 echo -e "${GREEN}  配置向导（回车=使用推荐默认值）${NC}"

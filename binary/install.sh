@@ -44,7 +44,46 @@ echo -e "${YELLOW}[环境] 创建目录...${NC}"
 mkdir -p $INSTALL_DIR/{bin,conf,data/{logs,wal,backup},private}
 echo "  安装目录: $INSTALL_DIR"
 
-# ---- 3. 交互式配置 ----
+# ---- 3. 检测已有安装 ----
+EXISTING=0
+if [ -f "$INSTALL_DIR/bin/yunyiradius" ] || [ -f "$INSTALL_DIR/conf/yunyiradius.yml" ]; then EXISTING=1; fi
+if systemctl is-enabled yunyiradius &>/dev/null; then EXISTING=1; fi
+
+if [ $EXISTING -eq 1 ]; then
+    echo ""
+    echo -e "${YELLOW}========================================${NC}"
+    echo -e "${YELLOW}  !! 检测到已有 YunyiRADIUS 安装${NC}"
+    echo -e "${YELLOW}========================================${NC}"
+    echo ""
+    echo "  1) 全新安装 — 停止服务，删除所有数据/配置，从头开始"
+    echo "  2) 保留数据重装 — 仅更新二进制和配置，保留数据库和持久化数据"
+    echo "  3) 取消 — 退出，不做任何操作"
+    echo ""
+    read -p "$(echo -e "${CYAN}  请选择 [1/2/3]${NC}: ")" reinstall
+    case "$reinstall" in
+        1)
+            echo -e "${RED}  清理中...${NC}"
+            systemctl stop yunyiradius 2>/dev/null || true
+            systemctl disable yunyiradius 2>/dev/null || true
+            rm -f /etc/systemd/system/yunyiradius.service
+            rm -rf "$INSTALL_DIR/data"
+            rm -f "$INSTALL_DIR/bin/yunyiradius" "$INSTALL_DIR/conf/yunyiradius.yml"
+            systemctl daemon-reload
+            echo -e "${GREEN}  清理完成${NC}"
+            ;;
+        2)
+            echo -e "${GREEN}  保留数据，仅更新二进制和配置...${NC}"
+            systemctl stop yunyiradius 2>/dev/null || true
+            ;;
+        3)
+            echo "  已取消"
+            exit 0
+            ;;
+    esac
+    echo ""
+fi
+
+# ---- 4. 交互式配置 ----
 echo ""
 echo -e "${GREEN}----------------------------------------${NC}"
 echo -e "${GREEN}  配置向导（回车=使用推荐默认值）${NC}"
