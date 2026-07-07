@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>YUNYIRADIUS Portal 认证</title>
+<script src="/portal/assets/vue.global.prod.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,'Segoe UI',sans-serif;background:linear-gradient(135deg,#f0f4f8,#e6ecf2);min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+.login-card{background:#fff;border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,0.08);overflow:hidden;width:460px;max-width:100%;min-height:540px;display:flex;flex-direction:column;animation:fadeInUp .6s ease-out}
+@keyframes fadeInUp{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+
+.banner{position:relative;height:150px;overflow:hidden;flex-shrink:0}
+.banner-bg{width:100%;height:100%;display:flex;align-items:center;justify-content:center}
+.banner-content{text-align:center;padding:0 24px}
+.banner-title{color:#fff;font-size:22px;font-weight:600;margin-bottom:8px;letter-spacing:1px}
+.banner-sub{color:rgba(255,255,255,.85);font-size:13px;letter-spacing:.5px}
+.banner-logo{width:48px;height:48px;border-radius:12px;background:linear-gradient(135deg,#2563eb,#8b5cf6);display:inline-flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;color:#fff;margin-bottom:10px}
+
+.bas-bar{background:#f0f7ff;border-bottom:1px solid #d6e8ff;padding:8px 20px;font-size:12px;color:#4a6fa5;display:flex;gap:16px;flex-wrap:wrap}
+.bas-bar span{white-space:nowrap}
+.bas-bar .label{color:#7a9cc6}
+.direct-notice{padding:10px 20px;font-size:12px;line-height:1.5;border-bottom:1px solid #e2e8f0}
+
+.form-area{padding:24px 32px;flex:1}
+.form-title{font-size:16px;font-weight:600;color:#1a1a2e;margin-bottom:20px}
+.input-group{margin-bottom:16px}
+.input-group label{display:block;font-size:13px;color:#555;margin-bottom:5px;font-weight:500}
+.input-group input{width:100%;padding:11px 14px;border-radius:8px;border:1px solid #dde1e6;background:#fafbfc;font-size:14px;outline:none;transition:all .2s;color:#333}
+.input-group input:focus{border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.12);background:#fff}
+.btn{width:100%;padding:12px;border-radius:8px;border:none;font-size:15px;font-weight:600;cursor:pointer;transition:all .2s}
+.btn-primary{background:linear-gradient(135deg,#1a2980,#1e40af);color:#fff;margin-top:8px;box-shadow:0 4px 12px rgba(26,41,128,.2)}
+.btn-primary:hover{transform:translateY(-1px);box-shadow:0 6px 20px rgba(26,41,128,.3)}
+.btn-primary:disabled{opacity:.6;cursor:not-allowed;transform:none}
+.error{background:#fef0f0;color:#e53e3e;padding:10px 14px;border-radius:8px;font-size:13px;margin-bottom:14px;display:none}
+.links{display:flex;align-items:center;justify-content:center;gap:16px;padding:16px 32px 24px;font-size:13px}
+.links a{color:#2563eb;text-decoration:none;cursor:pointer;font-weight:500}
+.links a:hover{color:#1d4ed8}
+.links span{color:#dde1e6}
+.spinner{display:inline-block;width:18px;height:18px;border:2px solid rgba(255,255,255,.3);border-radius:50%;border-top-color:#fff;animation:spin .6s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.success-card{min-height:auto}
+.success-check{width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.2);display:inline-flex;align-items:center;justify-content:center;font-size:28px;color:#fff;margin-bottom:8px;border:3px solid rgba(255,255,255,.4)}
+.logout-icon{width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.2);display:inline-flex;align-items:center;justify-content:center;font-size:24px;color:#fff;margin-bottom:8px;border:3px solid rgba(255,255,255,.4)}
+.success-body{padding:24px 32px}
+.user-greeting{display:flex;align-items:center;gap:14px;margin-bottom:20px}
+.avatar{width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,#2563eb,#8b5cf6);color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700}
+.user-name{font-size:16px;font-weight:600;color:#1a1a2e}
+.user-ip{font-size:12px;color:#888;margin-top:2px}
+.stats-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px}
+.stat{background:#f7f9fc;padding:14px;border-radius:10px;text-align:center}
+.stat-icon{font-size:18px;margin-bottom:4px}
+.stat-num{font-size:16px;font-weight:700;color:#1a1a2e}
+.stat-lbl{font-size:11px;color:#999;margin-top:2px}
+.success-info{background:#f7f9fc;border-radius:10px;padding:12px 16px;margin-bottom:16px}
+.info-row{display:flex;justify-content:space-between;font-size:12px;color:#666;padding:4px 0}
+.info-row span:last-child{font-weight:500;color:#333}
+.logout-summary{background:#f0f4f8;border-radius:10px;padding:16px;margin-bottom:16px}
+.summary-title{font-size:13px;font-weight:600;color:#555;margin-bottom:10px;text-align:center}
+.summary-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.summary-item{text-align:center;padding:8px}
+.summary-val{font-size:15px;font-weight:700;color:#1a1a2e}
+.summary-lbl{font-size:10px;color:#999;margin-top:2px}
+.btn-outline{width:100%;padding:12px;border-radius:8px;border:1px solid #fecaca;background:#fff;color:#e53e3e;font-size:14px;font-weight:600;cursor:pointer;transition:all .2s}
+.btn-outline:hover{background:#fef2f2}
+.config-box{background:#f0fdf4;border-top:1px solid #bbf7d0;padding:12px 20px;font-size:11px;color:#166534;line-height:1.6;text-align:left}
+.config-box code{background:rgba(0,0,0,.06);padding:1px 5px;border-radius:3px;font-size:11px}
+.footer{text-align:center;font-size:11px;color:#bbb;padding:12px}
+.auto-badge{display:inline-block;font-size:10px;background:rgba(255,255,255,.25);color:#fff;padding:2px 8px;border-radius:10px;margin-top:4px}
+
+/* TOTP digit boxes */
+.totp-area{padding-top:20px;padding-bottom:28px}
+.totp-subtitle{text-align:center;font-size:13px;color:#888;margin-bottom:4px}
+.totp-subtitle b{color:#1a1a2e}
+.totp-hint{text-align:center;font-size:14px;color:#555;margin:8px 0 0}
+.totp-digits{position:relative;display:flex;gap:10px;justify-content:center;margin:16px 0;cursor:text}
+.digit-box{width:44px;height:52px;border:2px solid #dde1e6;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;color:#1a1a2e;transition:all .15s;background:#fafbfc;user-select:none}
+.digit-box.active{border-color:#8b5cf6;box-shadow:0 0 0 3px rgba(139,92,246,.15);background:#fff}
+.digit-box.filled{border-color:#2563eb;background:#f0f4ff}
+.digit-input-hidden{position:absolute;left:-9999px;opacity:0;width:1px;height:1px}
+.totp-err{text-align:center;color:#ef4444;font-size:13px;margin:0 0 8px}
+
+@media(max-width:500px){
+  body{padding:0;align-items:flex-start}
+  .login-card{border-radius:0;min-height:100vh;width:100%}
+  .banner{height:130px}
+  .banner-title{font-size:18px}
+  .banner-sub{font-size:12px}
+  .banner-logo{width:40px;height:40px;font-size:18px;margin-bottom:8px}
+  .form-area{padding:20px 20px 24px}
+  .form-title{font-size:15px;margin-bottom:16px}
+  .input-group{margin-bottom:14px}
+  .input-group input{padding:12px 14px;font-size:16px}
+  .links{padding:12px 20px 24px;font-size:12px;gap:12px}
+  .btn{padding:14px;font-size:16px}
+  .bas-bar{padding:6px 16px;font-size:11px;gap:8px}
+  .direct-notice{padding:8px 16px;font-size:11px}
+  .config-box{padding:10px 16px;font-size:10px}
+  /* TOTP */
+  .totp-area{padding-top:16px;padding-bottom:24px}
+  .totp-subtitle{font-size:13px}
+  .totp-hint{font-size:13px}
+  .digit-box{width:40px;height:46px;font-size:20px;border-radius:8px}
+  .totp-digits{gap:8px}
+  /* Success */
+  .success-body{padding:20px}
+  .stats-grid{grid-template-columns:1fr 1fr;gap:6px}
+  .stat{padding:12px}
+  .user-greeting{gap:10px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- ========== 登录卡片 ========== -->
+  <div class="login-card" v-if="!session || loggedOut">
+    <div class="banner">
+      <div class="banner-bg" style="background:linear-gradient(135deg,#0f2027,#203a43,#2c5364)">
+        <div class="banner-content">
+          <div class="banner-logo">Y</div>
+          <h1 class="banner-title">YUNYIRADIUS 网络认证</h1>
+          <p class="banner-sub">安全认证 · 便捷登录 · 专业服务</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="bas-bar" v-if="basParams.wlanacname || basParams.wlanacip">
+      <span v-if="basParams.wlanacname"><span class="label">设备</span> {{ basParams.wlanacname }}</span>
+      <span v-if="basParams.wlanuserip"><span class="label">IP</span> {{ basParams.wlanuserip }}</span>
+      <span v-if="basParams.wlanusermac || basParams.wlanstamac"><span class="label">MAC</span> {{ basParams.wlanusermac || basParams.wlanstamac }}</span>
+    </div>
+
+    <div class="direct-notice" v-if="!basParams.wlanuserip" style="background:#e8f4fd;border-bottom:1px solid #b6d4fe;color:#1a5891">
+      💡 直接访问模式：可正常登录测试。生产环境请通过 BAS 设备重定向访问以获得完整功能。
+    </div>
+    <div class="direct-notice" v-else style="background:#f0fdf4;border-bottom:1px solid #bbf7d0;color:#166534">
+      🔗 BAS 重定向模式：设备信息已自动获取，支持 MAC 无感认证和 IP 绑定。
+    </div>
+
+    <div class="form-area" v-if="!totpNeeded">
+      <div class="form-title">账号密码登录</div>
+      <div class="error" :style="{display:errMsg?'block':'none'}">{{ errMsg }}</div>
+      <div class="input-group">
+        <label>用户名</label>
+        <input v-model="username" type="text" placeholder="请输入用户名" @keyup.enter="doLogin" autocomplete="username">
+      </div>
+      <div class="input-group">
+        <label>密码</label>
+        <input v-model="password" type="password" placeholder="请输入密码" @keyup.enter="doLogin" autocomplete="current-password">
+      </div>
+      <button class="btn btn-primary" @click="doLogin" :disabled="loading">
+        <span v-if="loading" class="spinner"></span>
+        <span v-else>连接网络</span>
+      </button>
+    </div>
+
+    <!-- TOTP 2FA -->
+    <div class="form-area totp-area" v-if="totpNeeded && !totpOk">
+      <div class="form-title" style="color:#8b5cf6;text-align:center">🔐 二次验证</div>
+      <p class="totp-subtitle">账号 <b>{{ username }}</b> · 已通过密码验证</p>
+      <div style="text-align:center;margin:12px 0" v-if="totpQR">
+        <img :src="totpQR" style="width:180px;height:180px;border-radius:12px;border:2px solid #e5e7eb" alt="TOTP QR Code">
+        <div style="font-size:12px;color:#6b7280;margin-top:8px">
+          使用 <b>Google Authenticator</b> 扫描二维码绑定<br/>
+          <span style="display:inline-block;margin-top:4px">密钥: <code style="background:#f3f4f6;padding:2px 6px;border-radius:4px;user-select:all" @click="navigator.clipboard?.writeText(totpSecret)">{{ totpSecret }}</code></span>
+        </div>
+        <div style="display:flex;gap:8px;justify-content:center;margin-top:10px;flex-wrap:wrap">
+          <a :href="totpAuthUrl" style="font-size:12px;color:#2563eb;text-decoration:none;padding:4px 12px;border:1px solid #2563eb;border-radius:6px">📱 打开验证器</a>
+          <button type="button" @click="copySecret()" style="font-size:12px;color:#555;background:#f3f4f6;border:1px solid #dde1e6;padding:4px 12px;border-radius:6px;cursor:pointer">📋 复制密钥</button>
+        </div>
+      </div>
+      <p class="totp-hint" v-if="!totpQR">请输入 Google Authenticator 中显示的 6 位验证码</p>
+      <div class="totp-digits" @click="focusTotpInput()">
+        <span v-for="i in 6" :key="i" class="digit-box" :class="{active: totpCode.length===i-1, filled: totpCode.length>=i}">
+          {{ totpCode[i-1]||'' }}
+        </span>
+        <input ref="totpInput" v-model="totpCode" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" @keyup.enter="doTOTPVerify()" class="digit-input-hidden">
+      </div>
+      <p class="totp-err" v-if="totpErr">{{ totpErr }}</p>
+      <button class="btn btn-primary" @click="doTOTPVerify()" :disabled="totpCode.length<6">验证</button>
+    </div>
+
+    <div class="links" v-if="!totpNeeded">
+      <a>忘记密码</a><span>|</span><a>自助注册</a><span>|</span><a>帮助中心</a>
+    </div>
+
+    <div class="config-box" v-if="!basParams.wlanuserip">
+      <strong>BAS重定向参数（可选）：</strong>
+      <code>wlanuserip</code> <code>wlanusermac</code> <code>wlanacname</code> <code>wlanacip</code> <code>wlanapmac</code> <code>ssid</code> <code>vlan</code> <code>domain</code><br>
+      通过 BAS 重定向时自动携带。直接访问可正常登录测试。白名单 MAC/IP 支持自动免认证。
+    </div>
+    <div class="footer">YUNYIRADIUS v1.0.2</div>
+  </div>
+
+  <!-- ========== 认证成功 (在线) ========== -->
+  <div class="login-card success-card" v-else-if="session && !loggedOut">
+    <div class="banner">
+      <div class="banner-bg" style="background:linear-gradient(135deg,#059669,#10b981,#34d399)">
+        <div class="banner-content">
+          <div class="success-check">✓</div>
+          <h1 class="banner-title">认证成功</h1>
+          <p class="banner-sub" v-if="!autoLoginMethod">已连接到网络</p>
+          <p class="banner-sub" v-else>自动认证 · {{ autoLoginMethod === 'whitelist_mac' ? 'MAC白名单' : autoLoginMethod === 'whitelist_ip' ? 'IP白名单' : autoLoginMethod === 'mac_auth' ? 'MAC免感' : 'Cookie免感' }}</p>
+        </div>
+      </div>
+    </div>
+    <div class="success-body">
+      <div class="user-greeting">
+        <div class="avatar">{{ (session.username||'U')[0]?.toUpperCase() }}</div>
+        <div>
+          <div class="user-name">{{ session.username }}</div>
+          <div class="user-ip" v-if="basParams.wlanuserip">🖥 {{ basParams.wlanuserip }}</div>
+          <div class="user-ip" v-else-if="session.ip_addr">🖥 {{ session.ip_addr }}</div>
+        </div>
+      </div>
+      <div class="stats-grid">
+        <div class="stat"><div class="stat-icon">📦</div><div class="stat-num">{{ session.plan_name || '默认套餐' }}</div><div class="stat-lbl">当前套餐</div></div>
+        <div class="stat"><div class="stat-icon">⏱</div><div class="stat-num">{{ formatTime(session.session_time||0) }}</div><div class="stat-lbl">在线时长</div></div>
+        <div class="stat"><div class="stat-icon">⬆</div><div class="stat-num">{{ formatBytes(session.upload_bytes||0) }}</div><div class="stat-lbl">上传流量</div></div>
+        <div class="stat"><div class="stat-icon">⬇</div><div class="stat-num">{{ formatBytes(session.down_bytes||0) }}</div><div class="stat-lbl">下载流量</div></div>
+      </div>
+      <div class="success-info">
+        <div class="info-row"><span>登录时间</span><span>{{ fmtDt(session.login_at) }}</span></div>
+        <div class="info-row" v-if="autoLoginMethod"><span>认证方式</span><span>{{ autoLoginMethod === 'whitelist_mac' ? 'MAC 白名单免认证' : autoLoginMethod === 'whitelist_ip' ? 'IP 白名单免认证' : autoLoginMethod === 'mac_auth' ? 'MAC 无感认证' : 'Cookie 免感认证' }}</span></div>
+        <div class="info-row" v-if="basParams.wlanacname"><span>接入设备</span><span>{{ basParams.wlanacname }}</span></div>
+      </div>
+      <a :href="'/user?token='+session.user_token" v-if="session.user_token" class="btn" style="display:block;text-align:center;text-decoration:none;background:linear-gradient(135deg,#2563eb,#8b5cf6);color:#fff;margin-bottom:8px;padding:12px;border-radius:8px;font-size:15px;font-weight:600">进入用户后台</a>
+          <button class="btn btn-outline" @click="doLogout">断开连接</button>
+    </div>
+    <div class="footer">YUNYIRADIUS v1.0.2</div>
+  </div>
+
+  <!-- ========== 已断开连接 (离线) ========== -->
+  <div class="login-card success-card" v-else-if="session && loggedOut">
+    <div class="banner">
+      <div class="banner-bg" style="background:linear-gradient(135deg,#6b7280,#9ca3af,#d1d5db)">
+        <div class="banner-content">
+          <div class="logout-icon">⏻</div>
+          <h1 class="banner-title">已断开连接</h1>
+          <p class="banner-sub">会话已结束</p>
+        </div>
+      </div>
+    </div>
+    <div class="success-body">
+      <div class="user-greeting">
+        <div class="avatar">{{ (session.username||'U')[0]?.toUpperCase() }}</div>
+        <div>
+          <div class="user-name">{{ session.username }}</div>
+          <div class="user-ip" v-if="session.ip_addr">🖥 {{ session.ip_addr }}</div>
+        </div>
+      </div>
+      <div class="logout-summary">
+        <div class="summary-title">本次会话统计</div>
+        <div class="summary-grid">
+          <div class="summary-item">
+            <div class="summary-val">{{ formatTime(session.session_time||0) }}</div>
+            <div class="summary-lbl">在线时长</div>
+          </div>
+          <div class="summary-item">
+            <div class="summary-val">{{ formatBytes((session.upload_bytes||0)+(session.down_bytes||0)) }}</div>
+            <div class="summary-lbl">总流量</div>
+          </div>
+        </div>
+      </div>
+      <div class="success-info">
+        <div class="info-row"><span>登录时间</span><span>{{ fmtDt(session.login_at) }}</span></div>
+        <div class="info-row"><span>结束时间</span><span>{{ fmtDt(session.logout_at) || nowStr() }}</span></div>
+        <div class="info-row" v-if="session.plan_name"><span>套餐</span><span>{{ session.plan_name }}</span></div>
+      </div>
+      <button class="btn btn-primary" @click="doRelogin">重新登录</button>
+    </div>
+    <div class="footer">YUNYIRADIUS v1.0.2</div>
+  </div>
+</div>
+
+<script>
+const {createApp,ref,onMounted,onUnmounted}=Vue
+createApp({
+  setup(){
+    const username=ref(''),password=ref(''),loading=ref(false),errMsg=ref(''),session=ref(null),loggedOut=ref(false),autoLoginMethod=ref('')
+    const api='/api/v1/portal/api'
+
+    const q=new URLSearchParams(window.location.search)
+    const basParams={
+      wlanuserip:q.get('wlanuserip')||'',wlanusername:q.get('wlanusername')||'',
+      wlanusermac:q.get('wlanusermac')||'',wlanstamac:q.get('wlanstamac')||'',
+      wlanacname:q.get('wlanacname')||'',wlanacip:q.get('wlanacip')||'',srcacip:q.get('srcacip')||'',
+      wlanapmac:q.get('wlanapmac')||'',ssid:q.get('ssid')||'',vlan:q.get('vlan')||'',domain:q.get('domain')||'',
+    }
+    if(basParams.wlanusername)username.value=basParams.wlanusername
+
+    function fmtDt(d){if(!d)return'-';try{return new Date(d).toLocaleString()}catch{return d}}
+    function nowStr(){return new Date().toLocaleString()}
+    function formatBytes(b){if(!b)return'0 B';const u=['B','KB','MB','GB'];let v=b,i=0;while(v>=1024&&i<3){v/=1024;i++}return v.toFixed(1)+' '+u[i]}
+    function formatTime(s){if(!s||s<=0)return'0s';const ss=parseInt(s);if(ss<60)return ss+'s';const h=Math.floor(ss/3600),m=Math.floor((ss%3600)/60),sec=ss%60;if(h>0)return h+'h '+m+'m '+sec+'s';return m+'m '+sec+'s'}
+
+    // Cookie helpers
+    function getCookie(name){const v=document.cookie.match('(^|;)\\s*'+name+'\\s*=\\s*([^;]+)');return v?v.pop():''}
+    function setCookie(name,value,days){const d=new Date();d.setTime(d.getTime()+days*86400000);document.cookie=name+'='+value+';expires='+d.toUTCString()+';path=/;SameSite=Lax'}
+
+    // Try auto-login via whitelist / MAC / cookie
+    async function tryAutoLogin(){
+      const mac=basParams.wlanusermac||basParams.wlanstamac
+      const ip=basParams.wlanuserip
+      const token=getCookie('portal_token')
+      if(!mac&&!ip&&!token)return false
+
+      let url=api+'/auto-login?'
+      if(mac)url+='mac='+encodeURIComponent(mac)+'&'
+      if(ip)url+='ip='+encodeURIComponent(ip)+'&'
+      if(token)url+='token='+encodeURIComponent(token)
+
+      try{
+        const r=await fetch(url)
+        const d=await r.json()
+        if(r.ok&&d.data&&d.data.auto_login){
+          autoLoginMethod.value=d.data.method||'auto'
+          const s={username:d.data.username,ip_addr:d.data.ip_addr||ip,mac_addr:d.data.mac_addr||mac,plan_name:d.data.plan_name||'自动认证',login_at:new Date().toISOString(),session_id:0,session_time:0,upload_bytes:0,down_bytes:0,status:'active',auto_login:true,auto_method:d.data.method}
+          session.value=s; loggedOut.value=false
+          localStorage.setItem('portal_session',JSON.stringify(s))
+          if(d.data.token)setCookie('portal_token',d.data.token,30)
+          startPolling(); return true
+        }
+      }catch(e){console.log('auto-login check:',e)}
+      return false
+    }
+
+    // TOTP state
+    const totpNeeded=ref(false),totpSecret=ref(''),totpQR=ref(''),totpCode=ref(''),totpErr=ref(''),totpOk=ref(false),totpInput=ref(null),totpAuthUrl=ref('')
+    function focusTotpInput(){totpInput.value?.focus()}
+    function copySecret(){try{navigator.clipboard?.writeText(totpSecret.value);totpErr.value='密钥已复制'}catch{}}
+    async function checkTOTP(){
+      totpErr.value='';totpNeeded.value=true
+      try{
+        const r=await fetch('/portal/api/totp/qr?username='+encodeURIComponent(username.value)+'&password='+encodeURIComponent(password.value))
+        const d=await r.json()
+        if(d.data){totpSecret.value=d.data.secret;totpAuthUrl.value=d.data.otpauth||'';if(d.data.is_new){totpQR.value=d.data.qr_url};setTimeout(()=>focusTotpInput(),100)}
+      }catch(e){totpErr.value='获取验证信息失败'}
+    }
+    async function doTOTPBind(){
+      if(!totpCode.value){totpErr.value='请输入验证码';return}
+      try{
+        const r=await fetch('/portal/api/totp/bind',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:username.value,code:totpCode.value})})
+        const d=await r.json()
+        if(d.data==='ok'){totpOk.value=true;totpErr.value='';completeLogin()}
+        else{totpErr.value=d.error||'验证码错误'}
+      }catch(e){totpErr.value='验证失败'}
+    }
+    async function doTOTPVerify(){
+      if(!totpCode.value){totpErr.value='请输入验证码';return}
+      try{
+        const r=await fetch('/portal/api/totp/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:username.value,code:totpCode.value})})
+        const d=await r.json()
+        if(d.data){_loginResp=d;completeLogin()}
+        else{totpErr.value=d.error||'验证码错误'}
+      }catch(e){totpErr.value='验证失败'}
+    }
+
+    let _loginResp=null
+    async function doLogin(){console.log("doLogin called",username.value)
+      if(!username.value||!password.value){errMsg.value='请输入用户名和密码';return}
+      loading.value=true;errMsg.value='';totpNeeded.value=false;totpOk.value=false;totpCode.value=''
+      try{
+        const body={username:username.value,password:password.value,ip_addr:basParams.wlanuserip,mac_addr:basParams.wlanusermac||basParams.wlanstamac,nas_ip:basParams.wlanacip||basParams.srcacip,nas_id:basParams.wlanacname}
+        const r=await fetch(api+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+        const d=await r.json()
+        if(!r.ok||!d.data){errMsg.value=d.error||'登录失败';loading.value=false;return}
+        _loginResp=d
+        if(d.data.totp_required){loading.value=false;checkTOTP();return}
+        completeLogin()
+      }catch(e){errMsg.value='网络错误，请检查连接';loading.value=false}
+    }
+    function completeLogin(){
+      if(!_loginResp||! _loginResp.data)return
+      session.value=_loginResp.data; loggedOut.value=false; autoLoginMethod.value=''
+      if(_loginResp.data.user_token)session.value.user_token=_loginResp.data.user_token
+      localStorage.setItem('portal_session',JSON.stringify(_loginResp.data))
+      if(_loginResp.data.token)setCookie('portal_token',_loginResp.data.token,30)
+          // MikroTik Hotspot: redirect back to complete HTTP-PAP login
+          if(basParams.mtlogin){
+            var retUrl=basParams.mtlogin+'?username='+encodeURIComponent(username.value)+'&password='+encodeURIComponent(password.value)
+            if(basParams.dst)retUrl+='&dst='+encodeURIComponent(basParams.dst)
+            setTimeout(function(){window.location.href=retUrl},2000)
+          }
+          startPolling()
+    }
+
+    async function doLogout(){
+      stopPolling()
+      if(session.value){
+        try{const r=await fetch(api+'/logout?session_id='+session.value.session_id);const d=await r.json();if(d.data&&d.data.logout_at)session.value.logout_at=d.data.logout_at}catch{}
+        try{const r=await fetch(api+'/status?session_id='+session.value.session_id);if(r.ok){const d=await r.json();if(d.data)session.value={...session.value,...d.data}}}catch{}
+        setCookie('portal_token','',-1); localStorage.removeItem('portal_session')
+      }
+      loggedOut.value=true
+    }
+
+    function doRelogin(){
+      session.value=null; loggedOut.value=false; autoLoginMethod.value=''
+      username.value=''; password.value=''; errMsg.value=''
+    }
+
+    let timer=null
+    function startPolling(){
+      timer=setInterval(async()=>{
+        if(!session.value||loggedOut.value){stopPolling();return}
+        if(session.value.auto_login&&!session.value.session_id)return
+        try{
+          const r=await fetch(api+'/status?session_id='+session.value.session_id)
+          if(r.ok){const d=await r.json();if(d.data){if(d.data.status!=='active'){session.value={...session.value,...d.data};doLogout()}else{session.value={...session.value,...d.data}}}}
+        }catch{}
+      },5000)
+    }
+    function stopPolling(){timer&&clearInterval(timer);timer=null}
+
+    onMounted(async()=>{
+      // Step 1: Check localStorage session
+      const s=localStorage.getItem('portal_session')
+      if(s){
+        try{
+          const parsed=JSON.parse(s)
+          if(parsed.auto_login){session.value=parsed;loggedOut.value=false;autoLoginMethod.value=parsed.auto_method||'';startPolling();return}
+          session.value=parsed
+          const r=await fetch(api+'/status?session_id='+parsed.session_id);const d=await r.json()
+          if(d.data&&d.data.status==='active'){session.value={...session.value,...d.data};loggedOut.value=false;startPolling();return}
+          localStorage.removeItem('portal_session');session.value=null
+        }catch{localStorage.removeItem('portal_session')}
+      }
+
+      // Step 2: Try auto-login (whitelist / MAC / cookie)
+      const autoOk=await tryAutoLogin()
+      if(autoOk)return
+    })
+    onUnmounted(()=>stopPolling())
+
+    return{username,password,loading,errMsg,session,loggedOut,autoLoginMethod,basParams,doLogin,doLogout,doRelogin,formatBytes,formatTime,fmtDt,nowStr,totpNeeded,totpSecret,totpQR,totpCode,totpErr,totpOk,checkTOTP,doTOTPVerify,doTOTPBind,totpInput,focusTotpInput,totpAuthUrl,copySecret}
+  }
+}).mount('#app')
+</script>
+</body>
+</html>

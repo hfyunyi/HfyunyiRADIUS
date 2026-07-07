@@ -1,0 +1,8 @@
+{
+  "name": "YUNYIRADIUS 用户中心",
+  "short_name": "用户中心",
+  "start_url": "/user",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#2563eb"
+}

@@ -1,0 +1,875 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
+<title>YUNYIRADIUS · 用户中心</title>
+<link rel="manifest" href="/portal/assets/manifest.json">
+<script src="/portal/assets/vue.global.prod.js"></script>
+<style>
+/* ===== SPECTRUM DESIGN SYSTEM ===== */
+:root{
+  --ink:#080b12;
+  --void:#0c1019;
+  --slate:#141b27;
+  --steel:#1c2435;
+  --border:rgba(255,255,255,.05);
+  --text:#dce2ed;
+  --dim:#6e7a91;
+  --faint:#3d485b;
+  /* spectrum — wavelength ordered */
+  --w1:#ef4444;--w2:#f97316;--w3:#f0a500;--w4:#84cc16;--w5:#22d3ee;--w6:#6366f1;--w7:#a855f7;
+  --accent:var(--w5);
+  --gold:var(--w3);
+  --r:14px;--rx:10px;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{background:var(--ink)}
+body{font-family:system-ui,-apple-system,sans-serif;background:var(--ink);color:var(--text);min-height:100vh;-webkit-tap-highlight-color:transparent;font-size:14px;line-height:1.5}
+/* ambient field */
+body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:
+    radial-gradient(ellipse 80% 60% at 30% 10%,rgba(34,211,238,.03),transparent),
+    radial-gradient(ellipse 60% 50% at 70% 70%,rgba(99,102,241,.03),transparent),
+    radial-gradient(ellipse 40% 40% at 50% 50%,rgba(240,165,0,.02),transparent);
+}
+
+/* ===== LOGIN / REGISTER ===== */
+.auth-scene{position:relative;z-index:1;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;overflow:hidden}
+/* spectrum line animation */
+.auth-scene::before{content:'';position:absolute;inset:0;pointer-events:none}
+.spectrum-line{position:absolute;height:1px;width:120%;left:-10%;background:linear-gradient(90deg,transparent,var(--w1),var(--w2),var(--w3),var(--w4),var(--w5),var(--w6),var(--w7),transparent);opacity:.2;animation:specScan 8s linear infinite}
+.spectrum-line:nth-child(1){top:15%;animation-delay:0s}
+.spectrum-line:nth-child(2){top:45%;animation-delay:-3s;opacity:.12}
+.spectrum-line:nth-child(3){top:75%;animation-delay:-6s;opacity:.15}
+.spectrum-line:nth-child(4){top:88%;animation-delay:-1s;opacity:.08;width:80%;left:10%}
+@keyframes specScan{0%{transform:translateX(-5%)}100%{transform:translateX(5%)}}
+.auth-card{position:relative;z-index:1;width:420px;max-width:100%;background:var(--slate);border:1px solid var(--border);border-radius:20px;padding:44px 36px;box-shadow:0 24px 64px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.02) inset,0 1px 0 rgba(255,255,255,.02) inset;animation:authIn .5s cubic-bezier(.16,1,.3,1)}
+@keyframes authIn{from{opacity:0;transform:translateY(24px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
+.auth-card .mark{width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,var(--w5),var(--w6));display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:800;color:#fff;margin:0 auto 18px;box-shadow:0 0 40px rgba(34,211,238,.15)}
+.auth-card h1{text-align:center;font-size:22px;font-weight:700;letter-spacing:-.3px;margin-bottom:4px;color:#f1f5f9}
+.auth-card .subtitle{text-align:center;font-size:13px;color:var(--dim);margin-bottom:28px}
+.auth-field{margin-bottom:12px}
+.auth-field input{width:100%;padding:12px 16px;background:var(--void);border:1px solid var(--border);border-radius:12px;color:var(--text);font-size:14px;outline:none;transition:all .2s}
+.auth-field input:focus{border-color:var(--w5);box-shadow:0 0 0 3px rgba(34,211,238,.06);background:var(--ink)}
+.auth-field input::placeholder{color:var(--faint)}
+.auth-btn{width:100%;padding:13px;border:none;border-radius:12px;font-size:15px;font-weight:600;cursor:pointer;transition:all .25s;margin-top:6px;color:#fff;background:linear-gradient(135deg,#0891b2,#6366f1);box-shadow:0 2px 12px rgba(8,145,178,.2)}
+.auth-btn:hover{transform:translateY(-1px);box-shadow:0 6px 24px rgba(8,145,178,.3)}
+.auth-captcha{display:flex;gap:10px;margin-bottom:12px;align-items:center}
+.auth-captcha .auth-field{margin-bottom:0;flex:1}
+.auth-captcha-img{height:46px;width:120px;border-radius:12px;cursor:pointer;border:1px solid var(--border);flex-shrink:0;background:var(--void)}
+.auth-btn:disabled{opacity:.5;transform:none;cursor:not-allowed}
+.auth-err{background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.15);color:#fca5a5;padding:10px 14px;border-radius:12px;font-size:13px;margin-bottom:16px}
+.auth-foot{text-align:center;padding-top:20px;margin-top:20px;border-top:1px solid var(--border)}
+.auth-foot a{color:var(--w5);font-size:13px;text-decoration:none;cursor:pointer;font-weight:500}
+.auth-foot a:hover{color:#67e8f9}
+.auth-success{text-align:center}
+.auth-success .icon{font-size:56px;margin-bottom:14px}
+
+/* ===== APP SHELL ===== */
+.app-shell{position:relative;z-index:1;display:flex;min-height:100vh;max-width:1120px;margin:0 auto}
+/* Sidebar */
+.sidebar{width:220px;flex-shrink:0;background:var(--slate);border-right:1px solid var(--border);display:flex;flex-direction:column;padding:18px 0;position:sticky;top:0;height:100vh}
+.side-user{padding:0 18px 16px;text-align:center;border-bottom:1px solid var(--border);margin-bottom:6px}
+.side-user .su-av{width:42px;height:42px;border-radius:50%;background:linear-gradient(135deg,var(--w5),var(--w6));color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:17px;font-weight:700;margin-bottom:8px}
+.side-user .su-name{font-size:14px;font-weight:600}
+.side-user .su-plan{font-size:11px;color:var(--dim);margin-top:1px}
+.nav-row{display:flex;align-items:center;gap:10px;padding:10px 18px;margin:2px 8px;border-radius:10px;cursor:pointer;font-size:13px;color:var(--dim);transition:all .15s}
+.nav-row:hover{background:rgba(255,255,255,.03);color:#b0bdd0}
+.nav-row.active{background:rgba(34,211,238,.06);color:var(--w5)}
+.nav-row .nr-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.nav-row.active .nr-dot{background:var(--w5);box-shadow:0 0 8px rgba(34,211,238,.5)}
+.nav-divider{border-top:1px solid var(--border);margin:6px 16px}
+.nav-fill{flex:1}
+/* Main */
+.main-panel{flex:1;padding:24px;overflow-y:auto;min-height:100vh}
+/* Mobile top bar */
+.mob-bar{display:none;background:var(--slate);border-bottom:1px solid var(--border);padding:10px 14px;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:40}
+.mob-bar .burger{background:none;border:none;color:var(--text);font-size:20px;cursor:pointer;padding:6px;line-height:1}
+.mob-bar .title{font-weight:600;font-size:15px}
+.mob-bar .mb-av{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,var(--w5),var(--w6));display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700}
+/* Drawer */
+.dr-bg{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:90;opacity:0;pointer-events:none;transition:opacity .2s}
+.dr-bg.on{opacity:1;pointer-events:auto}
+.dr-panel{position:fixed;top:0;left:0;bottom:0;width:78%;max-width:290px;background:var(--slate);z-index:91;transform:translateX(-100%);transition:transform .28s cubic-bezier(.22,1,.36,1);overflow-y:auto}
+.dr-panel.on{transform:translateX(0)}
+.dr-panel .dr-head{padding:22px 18px;background:linear-gradient(135deg,var(--ink),var(--slate))}
+.dr-panel .dr-head .av{width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,var(--w5),var(--w6));display:flex;align-items:center;justify-content:center;color:#fff;font-size:16px;font-weight:700;margin-bottom:8px}
+.dr-panel .dr-head .nm{font-size:15px;font-weight:600}
+.dr-panel .dr-head .pl{font-size:11px;color:var(--dim);margin-top:1px}
+/* Bottom tabs */
+.bt-bar{display:none;position:fixed;bottom:0;left:0;right:0;background:var(--slate);border-top:1px solid var(--border);padding:5px 0 max(5px,env(safe-area-inset-bottom));z-index:40}
+.bt-bar .bt{flex:1;text-align:center;padding:5px 2px;cursor:pointer;color:var(--dim);font-size:9px;transition:all .15s}
+.bt-bar .bt.on{color:var(--w5)}
+.bt-bar .bt .btic{font-size:18px;display:block;margin-bottom:1px}
+
+/* ===== CARDS ===== */
+.card{background:var(--slate);border:1px solid var(--border);border-radius:var(--r);padding:20px;margin-bottom:14px}
+.card-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.card-hd h2{font-size:15px;font-weight:600;letter-spacing:-.2px}
+/* Stats */
+.stat-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat-cell{background:var(--void);border-radius:var(--rx);padding:13px;text-align:center}
+.stat-cell .sc-num{font-size:17px;font-weight:700}
+.stat-cell .sc-lbl{font-size:10px;color:var(--dim);margin-top:2px;text-transform:uppercase;letter-spacing:.5px}
+/* Progress bar */
+.prog-bar{height:4px;background:var(--void);border-radius:2px;margin-top:8px;overflow:hidden}
+.prog-bar .prog-fill{height:100%;border-radius:2px;transition:width .6s}
+/* List */
+.lst-row{display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--border)}
+.lst-row:last-child{border-bottom:none}
+.lst-main{flex:1;min-width:0}
+.lst-title{font-size:13px;font-weight:500}
+.lst-sub{font-size:11px;color:var(--dim);margin-top:2px}
+.lst-amt{font-size:15px;font-weight:700;text-align:right}
+.lst-tag{font-size:10px;color:var(--dim);text-align:right;margin-top:1px}
+/* Badges */
+.badge{padding:1px 8px;border-radius:20px;font-size:10px;font-weight:600;letter-spacing:.3px}
+.badge-on{background:rgba(34,211,238,.1);color:var(--w5)}
+.badge-off{background:rgba(239,68,68,.1);color:var(--w1)}
+.badge-warn{background:rgba(240,165,0,.1);color:var(--w3)}
+
+/* ===== BUTTONS ===== */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 18px;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;border:none;transition:all .15s;text-decoration:none;white-space:nowrap}
+.btn:active{transform:scale(.97)}
+.btn-1{background:linear-gradient(135deg,#0891b2,#6366f1);color:#fff;box-shadow:0 2px 10px rgba(8,145,178,.15)}
+.btn-1:hover{box-shadow:0 4px 18px rgba(8,145,178,.25)}
+.btn-2{background:rgba(255,255,255,.04);color:var(--text);border:1px solid rgba(255,255,255,.06)}
+.btn-2:hover{background:rgba(255,255,255,.07)}
+.btn-3{background:rgba(239,68,68,.08);color:var(--w1);border:1px solid rgba(239,68,68,.12)}
+.btn-3:hover{background:rgba(239,68,68,.14)}
+.btn-sm{padding:5px 12px;font-size:11px;border-radius:8px}
+.btn-wide{display:flex;width:100%}
+
+/* ===== FORMS ===== */
+.f-row{margin-bottom:12px}
+.f-row label{display:block;font-size:11px;color:var(--dim);margin-bottom:4px;font-weight:500;text-transform:uppercase;letter-spacing:.4px}
+.f-row input,.f-row select{width:100%;padding:11px 14px;background:var(--void);border:1px solid var(--border);border-radius:10px;color:var(--text);font-size:13px;outline:none;transition:all .15s}
+.f-row input:focus{border-color:var(--w5);box-shadow:0 0 0 3px rgba(34,211,238,.04)}
+.flash-ok{background:rgba(34,211,238,.06);border:1px solid rgba(34,211,238,.1);color:var(--w5);padding:10px 14px;border-radius:10px;font-size:12px;margin-bottom:12px}
+.flash-err{background:rgba(239,68,68,.06);border:1px solid rgba(239,68,68,.1);color:#fca5a5;padding:10px 14px;border-radius:10px;font-size:12px;margin-bottom:12px}
+
+/* ===== PLANS ===== */
+.plan-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(195px,1fr));gap:10px}
+.plan-tile{background:var(--slate);border:1px solid var(--border);border-radius:var(--r);padding:18px;text-align:center;cursor:pointer;transition:all .2s;position:relative;overflow:hidden}
+.plan-tile::after{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--w5),var(--w6),var(--w7));opacity:0;transition:opacity .2s}
+.plan-tile:hover{border-color:rgba(255,255,255,.08);transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.plan-tile:hover::after{opacity:1}
+.plan-tile .pt-name{font-size:15px;font-weight:700;margin-bottom:4px}
+.plan-tile .pt-price{font-size:26px;font-weight:700;color:var(--w3);margin:6px 0}
+.plan-tile .pt-desc{font-size:11px;color:var(--dim);margin-bottom:10px;line-height:1.4}
+.price-chips{display:flex;gap:5px;flex-wrap:wrap;justify-content:center;margin:8px 0}
+.price-chip{padding:3px 10px;border:1px solid var(--border);border-radius:16px;font-size:10px;cursor:pointer;color:var(--dim);transition:all .15s}
+.price-chip.sel{border-color:var(--w5);background:rgba(34,211,238,.08);color:var(--w5)}
+/* confirm */
+.cnf-box{background:var(--slate);border:2px solid rgba(34,211,238,.12);border-radius:var(--r);padding:20px;margin-bottom:14px;margin-top:14px}
+.cnf-backdrop{display:none}
+@media(max-width:767px){
+  .cnf-box{position:fixed;bottom:0;left:0;right:0;z-index:99;margin:0;border-radius:var(--r) var(--r) 0 0;max-height:75vh;overflow-y:auto;padding-bottom:max(20px,env(safe-area-inset-bottom));animation:cnfUp .25s ease-out}
+  .cnf-backdrop{display:block;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:98}
+  @keyframes cnfUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
+}
+@media(max-width:767px){
+}
+.cnf-box h3{margin-bottom:12px;font-size:15px}
+
+.cnf-row{display:flex;justify-content:space-between;padding:5px 0;font-size:13px;color:var(--dim)}
+.cnf-row strong{color:var(--text)}
+.cnf-price{font-size:28px;font-weight:700;color:var(--w3);text-align:center;padding:10px 0}
+
+/* empty */
+.none{text-align:center;padding:40px 16px;color:var(--dim)}
+.none .ic{font-size:40px;margin-bottom:8px}
+.none .tx{font-size:12px}
+
+/* page transition */
+.page-in{animation:pgIn .28s ease-out}
+@keyframes pgIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+
+/* user info bar */
+.user-strip{display:flex;align-items:center;gap:14px;margin-bottom:16px}
+.user-strip .us-av{width:46px;height:46px;border-radius:50%;background:linear-gradient(135deg,var(--w5),var(--w6));color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;flex-shrink:0}
+.user-strip .us-name{font-size:17px;font-weight:700}
+.user-strip .us-plan{font-size:11px;color:var(--dim)}
+
+/* expire indicator */
+.exp-alert{display:flex;align-items:center;gap:6px;margin-top:10px;font-size:11px;padding:8px 12px;border-radius:8px}
+.exp-alert.warn{background:rgba(240,165,0,.06);color:var(--w3)}
+.exp-alert.danger{background:rgba(239,68,68,.06);color:var(--w1)}
+.exp-alert .ea-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+.exp-alert.warn .ea-dot{background:var(--w3);box-shadow:0 0 6px rgba(240,165,0,.4)}
+.exp-alert.danger .ea-dot{background:var(--w1);box-shadow:0 0 6px rgba(239,68,68,.4)}
+
+/* ===== RESPONSIVE ===== */
+@media(max-width:767px){
+  .app-shell{flex-direction:column!important}
+  .sidebar{display:none!important}
+  .mob-bar{display:flex!important;font-size:14px}
+  .bt-bar{display:flex!important}
+  .main-panel{padding:10px;padding-bottom:74px;min-height:auto;flex:1}
+  .plan-grid{grid-template-columns:1fr}
+  .auth-card{padding:32px 20px}
+  .stat-row{grid-template-columns:1fr 1fr}
+  .card{padding:14px;margin-bottom:10px}
+}
+@media(min-width:768px){
+  .stat-row{grid-template-columns:repeat(4,1fr)}
+  .mob-bar{display:none!important}
+  .dr-bg,.dr-panel{display:none!important}
+  .bt-bar{display:none!important}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const {createApp,ref,reactive,watch,onMounted}=Vue
+createApp({
+  setup(){
+    // ==============================
+    // SESSION STATE
+    // ==============================
+    const view=ref('login')        // login | register | app
+    const token=ref('');const uname=ref('');const pname=ref('')
+    
+    // ==============================
+    // UI STATE
+    // ==============================
+    const page=ref('dashboard');const drawer=ref(false)
+    const flash=ref('');const flashT=ref('ok')
+    const isMobile=ref(window.innerWidth<768)
+    const loading=ref(false)       // global loading indicator
+    window.addEventListener('resize',()=>isMobile.value=window.innerWidth<768)
+    
+    // ==============================
+    // LOGIN / REGISTER FORMS
+    // ==============================
+    const loginF=reactive({username:'',password:''});const loginE=ref('');const loginBusy=ref(false)
+    // Captcha state for the login form. Refreshed on mount, when the login view
+    // is shown, and after every failed attempt.
+    const captchaId=ref('');const captchaImg=ref('');const captchaCode=ref('');const captchaEnabled=ref(false)
+    const regF=reactive({username:'',password:'',password2:'',realname:'',email:'',mobile:''})
+    const regBusy=ref(false);const regMsg=ref('');const regOk=ref(false)
+    
+    // ==============================
+    // DATA STATE
+    // ==============================
+    const profile=ref({})
+    const profileF=reactive({realname:'',email:'',mobile:'',address:''})
+    const pwdF=reactive({old_password:'',new_password:'',new_password2:''})
+    const history=ref([])
+    const payments=ref([]);const payTotal=ref(0);const payPage=ref(1)
+    const plans=ref([])
+    const devices=ref([]);const deviceF=reactive({mac_addr:'',device_name:''})
+    const online=ref(null)
+    const selPlan=ref(null);const selPricing=ref(null)
+    const buying=ref(false);const buyMsg=ref('');const buyOk=ref(false);const buyMode=ref('immediate')
+    const myPlans=ref([])
+    const notifs=ref([]);const unreadCnt=ref(0)
+    const alipayOn=ref(false)
+    const showRecharge=ref(false);const rechAmt=ref(100);const rechBusy=ref(false);const rechMsg=ref('')
+    const avColor=ref(localStorage.getItem("avColor")||"linear-gradient(135deg,var(--w5),var(--w6))")
+    const avUrl=ref(localStorage.getItem("avUrl")||"")  // cached fallback, updated from profile API
+
+    // TOTP state
+    const totpBound=ref(false);const totpSecret=ref('');const totpQR=ref('');const totpCode=ref('');const totpMsg=ref('');const totpBusy=ref(false)
+    
+    // ==============================
+    // CONSTANTS
+    // ==============================
+    const API='/api/user-portal'
+    const hdrs=()=>({Authorization:'Bearer '+token.value,'Content-Type':'application/json'})
+    const tabs=[
+      {id:'dashboard',label:'概览',dot:'var(--w5)',icon:'⬡'},
+      {id:'history',label:'上网',dot:'var(--w4)',icon:'↗'},
+      {id:'payments',label:'账单',dot:'var(--w3)',icon:'◆'},
+      {id:'plans',label:'商城',dot:'var(--w3)',icon:'◈'},
+      {id:'myplans',label:'套餐',dot:'var(--w2)',icon:'⬡'},
+      {id:'devices',label:'设备',dot:'var(--w6)',icon:'⊡'},
+      {id:'security',label:'安全',dot:'var(--w7)',icon:'⚷'},
+    ]
+    const fullNav=[...tabs,{id:'profile',label:'编辑资料',dot:'var(--w7)',icon:'✎'},{id:'password',label:'修改密码',dot:'var(--w1)',icon:'⚷'},{id:'security',label:'安全',dot:'var(--w7)',icon:'⚷'}]
+    
+    // ==============================
+    // UTILITY FUNCTIONS
+    // ==============================
+    function fmtBytes(n){n=Number(n)||0;const u=['B','KB','MB','GB'];let v=n,i=0;while(v>=1024&&i<3){v/=1024;i++}return v.toFixed(1)+' '+u[i]}
+    function fmtTime(s){s=parseInt(s)||0;if(s<60)return s+'s';const h=Math.floor(s/3600),m=Math.floor((s%3600)/60);return h>0?h+'h '+m+'m':m+'m'}
+    function fc(s){s=s||'U';return(s[0]||'U').toUpperCase()}
+    function fmtDt(d){if(!d)return'-';try{return new Date(d).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})}catch{return d}}
+    function fmtFull(d){if(!d)return'-';try{return new Date(d).toLocaleString('zh-CN')}catch{return d}}
+    function remainDays(d){if(!d)return 0;try{return Math.ceil((new Date(d)-new Date())/(86400000))}catch{return 0}}
+    function cls(...a){return a.filter(Boolean).join(' ')}
+    function fl(m,t){flash.value=m;flashT.value=t||'ok';if(t!=='err')setTimeout(()=>flash.value='',2500)}
+    
+    // ---- safe API data extractor ----
+    function safeData(r){if(!r||!r.data)return null;return r.data}
+    function safeList(r){var d=safeData(r);return Array.isArray(d)?d:[]}
+    
+    // ==============================
+    // SESSION MANAGEMENT
+    // ==============================
+    const qs=new URLSearchParams(location.search)
+    const urlTok=qs.get('token')||qs.get('user_token')
+    const saved=localStorage.getItem('up_session')
+    function restore(){
+      if(saved){try{var s=JSON.parse(saved);token.value=s.token;uname.value=s.username;pname.value=s.plan||'';view.value='app';loadDash();checkAlipay()}catch{}}
+      else if(urlTok){token.value=urlTok;view.value='app';loadDash();checkAlipay()}
+    }
+    restore()
+    loadCaptcha() // prime the captcha image if the login view is shown first
+    watch(()=>view.value, v=>{ if(v==='login') loadCaptcha() })
+    function save(){localStorage.setItem('up_session',JSON.stringify({token:token.value,username:uname.value,plan:pname.value}))}
+    function wipe(){localStorage.removeItem('up_session');token.value='';uname.value='';pname.value=''}
+    
+    // ==============================
+    // API HELPER (with 401 guard)
+    // ==============================
+    async function api(method,url,body){
+      const opts={method,headers:hdrs()}
+      if(body)opts.body=JSON.stringify(body)
+      const r=await fetch(API+url,opts)
+      if(r.status===401){wipe();view.value='login';page.value='dashboard';throw new Error('session expired')}
+      return r
+    }
+    
+    // ==============================
+    // DATA LOADERS
+    // ==============================
+    async function loadDash(){
+      try{const r=await api('GET','/profile');if(r.ok){const d=await r.json();profile.value=safeData(d)||{};uname.value=profile.value.username||'';pname.value=profile.value.plan_name||'';if(profile.value.avatar_url){avUrl.value=profile.value.avatar_url;localStorage.setItem("avUrl",profile.value.avatar_url)}}}catch{}
+      try{const r=await api('GET','/online');if(r.ok){const d=await r.json();online.value=safeData(d)}}catch{}
+    }
+    async function loadNotifs(){try{const r=await api('GET','/notifications');if(r.ok){const d=await r.json();notifs.value=safeList(d);unreadCnt.value=(d&&d.unread)||0}}catch{}}
+    async function markRead(id){try{await api('POST','/notifications/'+id+'/read');loadNotifs()}catch{}}
+    async function markAllRead(){try{await api('POST','/notifications/read-all');loadNotifs()}catch{}}
+    async function loadHist(){try{const r=await api('GET','/history');if(r.ok){const d=await r.json();history.value=safeList(d)}}catch{}}
+    async function loadPays(){try{const r=await api('GET','/payments?page='+payPage.value);if(r.ok){const d=await r.json();payments.value=safeList(d);payTotal.value=(d&&d.total)||0}}catch{}}
+    async function loadPlans(){try{const r=await api('GET','/plans');if(r.ok){const d=await r.json();plans.value=safeList(d)}}catch{}}
+    async function loadMyPlans(){try{const r=await api("GET","/my-plans");if(r.ok){const d=await r.json();myPlans.value=safeList(d)}}catch{}}
+    async function loadDevs(){try{const r=await api('GET','/devices');if(r.ok){const d=await r.json();devices.value=safeList(d)}}catch{}}
+    async function checkAlipay(){try{const r=await fetch("/api/user-portal/pay/alipay-status");if(r.ok){const d=await r.json();alipayOn.value=!!(d&&d.data&&d.data.enabled);if(alipayOn.value)sessionStorage.setItem('alipay_on','1');else sessionStorage.removeItem('alipay_on')}}catch{}}
+    if(sessionStorage.getItem('alipay_on')==='1')alipayOn.value=true
+    
+    function updateProfile(p){if(!p)return;profile.value=p;uname.value=p.username||'';pname.value=p.plan_name||'';if(p.avatar_url){avUrl.value=p.avatar_url;localStorage.setItem("avUrl",p.avatar_url)}}
+    function setAvColor(c){avColor.value=c;localStorage.setItem("avColor",c)}
+    async function uploadAvatar(e){var f=e.target.files[0];if(!f)return;if(f.size>2*1024*1024){fl("图片不能超过2MB","err");return};var fd=new FormData();fd.append("avatar",f);try{var r=await fetch(API+"/avatar",{method:"POST",headers:{Authorization:"Bearer "+token.value},body:fd});var d=await r.json();if(r.ok&&d.data){avUrl.value=d.data.avatar_url;localStorage.setItem("avUrl",d.data.avatar_url);fl("头像上传成功");loadDash()}else{fl(d.error||"上传失败","err")}}catch(e){fl("上传失败","err")}}
+    
+    // ==============================
+    // AUTH ACTIONS
+    // ==============================
+    async function loadCaptcha(){
+      captchaCode.value=''
+      try{
+        const r=await fetch(API+'/captcha',{method:'GET'})
+        const d=await r.json()
+        captchaEnabled.value=!!d.enabled
+        captchaId.value=d.captcha_id||''
+        captchaImg.value=d.captcha_image||''
+      }catch(e){captchaEnabled.value=false}
+    }
+    async function doLogin(){
+      if(!loginF.username||!loginF.password){loginE.value='请输入用户名和密码';return}
+      loginBusy.value=true;loginE.value=''
+      try{
+        const body=Object.assign({},loginF)
+        if(captchaEnabled.value){body.captcha_id=captchaId.value;body.captcha_code=captchaCode.value}
+        const r=await fetch(API+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+        const d=await r.json()
+        if(r.ok&&d.data){updateProfile(d.data);token.value=d.data.token||'';save();view.value='app';page.value='dashboard';loadDash()}
+        else{loginE.value=d.error||'登录失败';if(captchaEnabled.value)loadCaptcha()}
+      }catch(e){loginE.value='网络错误，请检查连接'}
+      finally{loginBusy.value=false}
+    }
+    function doLogout(){wipe();view.value='login'}
+    function goReg(){view.value='register';regOk.value=false;regMsg.value='';Object.assign(regF,{username:'',password:'',password2:'',realname:'',email:'',mobile:''})}
+    async function doRegister(){
+      if(regF.password!==regF.password2){regMsg.value='两次密码不一致';return}
+      regBusy.value=true;regMsg.value='';regOk.value=false
+      try{
+        const r=await fetch(API+'/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(regF)})
+        const d=await r.json()
+        if(r.ok&&d.data){regOk.value=true;regMsg.value=d.data.message||'注册成功';token.value=d.data.token;uname.value=d.data.username;save()
+          setTimeout(()=>{view.value='app';page.value='dashboard';loadDash()},1000)
+        }else{regMsg.value=d.error||'注册失败'}
+      }catch(e){regMsg.value='网络错误'}
+      finally{regBusy.value=false}
+    }
+    
+    // ==============================
+    // PROFILE ACTIONS
+    // ==============================
+    function editProfile(){
+      const p=profile.value||{}
+      Object.assign(profileF,{realname:p.realname||'',email:p.email||'',mobile:p.mobile||'',address:p.address||''})
+      page.value='profile'
+    }
+    async function saveProfile(){
+      try{await api('PUT','/profile',profileF);fl('保存成功');loadDash();page.value='dashboard'}catch{fl('保存失败','err')}
+    }
+    async function changePwd(){
+      if(pwdF.new_password!==pwdF.new_password2){fl('两次密码不一致','err');return}
+      try{const r=await api('PUT','/password',pwdF);const d=await r.json();fl(d.error||'密码修改成功',d.error?'err':'ok')}catch{fl('修改失败','err')}
+    }
+    
+    // ==============================
+    // DEVICE ACTIONS
+    // ==============================
+    async function bindDev(){
+      try{await api('POST','/devices',deviceF);deviceF.mac_addr='';deviceF.device_name='';loadDevs();fl('绑定成功')}catch{fl('绑定失败','err')}
+    }
+    async function unbindDev(id){try{await api('DELETE','/devices/'+id);loadDevs()}catch{}}
+
+    // ==============================
+    // TOTP 2FA ACTIONS
+    // ==============================
+    async function loadTOTP(){
+      try{const r=await api('GET','/totp');if(r.ok){const d=await r.json();totpBound.value=!!(d&&d.data&&d.data.totp_bound)}}catch{}
+    }
+    async function genTOTP(){
+      totpBusy.value=true;totpMsg.value='';totpCode.value=''
+      try{const r=await api('POST','/totp/bind');if(r.ok){const d=await r.json();const dd=safeData(d);if(dd){totpSecret.value=dd.secret;totpQR.value=dd.qr_url;totpBound.value=false}}else{totpMsg.value='生成失败'}}
+      catch{totpMsg.value='网络错误'}
+      finally{totpBusy.value=false}
+    }
+    async function verifyTOTP(){
+      if(!totpCode.value){totpMsg.value='请输入验证码';return}
+      totpBusy.value=true;totpMsg.value=''
+      try{const r=await api('POST','/totp/verify',{code:totpCode.value});if(r.ok){totpBound.value=true;totpQR.value='';totpSecret.value='';totpCode.value='';totpMsg.value='';fl('Google 验证器绑定成功')}else{const d=await r.json();totpMsg.value=d.error||'验证失败'}}
+      catch{totpMsg.value='网络错误'}
+      finally{totpBusy.value=false}
+    }
+    async function unbindTOTP(){
+      if(!confirm('确定要解绑 Google 验证器吗？解绑后登录将不再需要二次验证。'))return
+      try{await api('DELETE','/totp');totpBound.value=false;totpQR.value='';totpSecret.value='';totpCode.value='';fl('已解绑')}
+      catch{fl('解绑失败','err')}
+    }
+    
+    // ==============================
+    // PLAN/PURCHASE ACTIONS
+    // ==============================
+    async function doBuy(){
+      if(!selPlan.value){buyMsg.value='请选择套餐';return}
+      buying.value=true;buyMsg.value='';buyOk.value=false
+      try{
+        const body={plan_id:selPlan.value.id,pricing_id:String((selPricing.value&&selPricing.value.id)||0),mode:buyMode.value||'immediate'}
+        const r=await api('POST','/plans/purchase',body)
+        const d=await r.json()
+        if(r.ok&&d.data){buyOk.value=true;buyMsg.value='购买成功！到期: '+fmtFull(d.data.expire_time);selPlan.value=null;selPricing.value=null;loadDash();loadPays()}
+        else{buyMsg.value=d.error||'购买失败'}
+      }catch(e){buyMsg.value=buyMsg.value||'网络错误'}
+      finally{buying.value=false}
+    }
+    async function switchPlan(id){try{await api("POST","/plans/switch",{plan_id:id});loadMyPlans();loadDash()}catch{}}
+    function payForPlan(){var pid=selPricing.value&&selPricing.value.id;payWithAlipay("plan_purchase",0,selPlan.value.id,pid)}
+    async function payWithAlipay(type,amount,planId,pricingId){
+      await checkAlipay()
+      if(!alipayOn.value){fl('支付宝未启用','err');return}
+      buying.value=true;buyMsg.value=""
+      try{
+        const body=type==="recharge"?{type:"recharge",amount:amount}:{type:"plan_purchase",plan_id:planId,pricing_id:pricingId||0}
+        const r=await api("POST","/pay/create",body)
+        const d=await r.json()
+        if(r.ok&&d.data){if(d.data.pay_url){window.location.href=d.data.pay_url}else if(d.data.qr_code){window.location.href=d.data.qr_code}}
+        else{buyMsg.value=d.error||"创建支付失败"}
+      }catch(e){buyMsg.value="网络错误"}
+      finally{buying.value=false}
+    }
+    async function doRecharge(){
+      await checkAlipay()
+      if(!alipayOn.value){fl('支付宝未启用','err');return}
+      const amt=Number(rechAmt.value)
+      if(!amt||amt<1||amt>10000){rechMsg.value='金额需在1-10000之间';return}
+      rechBusy.value=true;rechMsg.value=''
+      try{await payWithAlipay('recharge',amt,0,0);showRecharge.value=false;rechAmt.value=100}
+      catch(e){rechMsg.value='充值请求失败'}
+      finally{rechBusy.value=false}
+    }
+    
+    // ==============================
+    // NAVIGATION
+    // ==============================
+    function go(p){page.value=p;drawer.value=false;flash.value='';if(p==='security')loadTOTP();if(p==='history')loadHist();if(p==='payments')loadPays();if(p==='plans')loadPlans();if(p==='myplans')loadMyPlans();if(p==='devices')loadDevs();if(p==='dashboard'){loadDash();loadNotifs();checkAlipay()}}
+    
+    // ---- page switch watcher ----
+    watch(page,(p)=>{
+      if(p==='history')loadHist()
+      if(p==='payments')loadPays()
+      if(p==='plans')loadPlans()
+      if(p==='myplans')loadMyPlans()
+      if(p==='devices')loadDevs()
+      if(p==='security')loadTOTP()
+      if(p==='dashboard'){loadDash();loadNotifs();checkAlipay()}
+    })
+    onMounted(()=>{
+      if(!saved&&!urlTok)view.value='login'
+      else if(urlTok&&!saved){view.value='app';loadDash();checkAlipay()}
+    })
+    
+    // ==============================
+    // RETURN BINDINGS
+    // ==============================
+    return{view,page,token,uname,pname,loading,
+      profile,profileF,saveProfile,pwdF,changePwd,editProfile,
+      loginF,loginE,loginBusy,doLogin,doLogout,goReg,
+      captchaId,captchaImg,captchaCode,captchaEnabled,loadCaptcha,
+      regF,regBusy,regMsg,regOk,doRegister,
+      history,payments,payTotal,payPage,loadPays,plans,devices,deviceF,bindDev,unbindDev,
+      online,selPlan,selPricing,buying,buyMsg,buyOk,buyMode,doBuy,payForPlan,myPlans,loadMyPlans,switchPlan,alipayOn,payWithAlipay,
+      avColor,setAvColor,avUrl,uploadAvatar,checkAlipay,
+      showRecharge,rechAmt,rechBusy,rechMsg,doRecharge,
+      showRecharge,rechAmt,rechBusy,rechMsg,doRecharge,
+      flash,flashT,fl,go,tabs,fullNav,isMobile,drawer,
+      fmtBytes,fmtTime,fc,fmtDt,fmtFull,remainDays,cls,
+      notifs,unreadCnt,loadNotifs,markRead,markAllRead,
+      totpBound,totpSecret,totpQR,totpCode,totpMsg,totpBusy,loadTOTP,genTOTP,verifyTOTP,unbindTOTP}
+  },
+  template:`
+  <!-- ==================== LOGIN ==================== -->
+  <div v-if="view==='login'" class="auth-scene">
+    <div class="spectrum-line"></div><div class="spectrum-line"></div><div class="spectrum-line"></div><div class="spectrum-line"></div>
+    <div class="auth-card">
+      <div class="mark">Y</div>
+      <h1>YUNYIRADIUS</h1>
+      <p class="subtitle">频谱网络 · 用户服务门户</p>
+      <div class="auth-err" v-if="loginE">{{ loginE }}</div>
+      <div class="auth-field"><input v-model="loginF.username" placeholder="用户名" @keyup.enter="doLogin" autocomplete="username"></div>
+      <div class="auth-field"><input v-model="loginF.password" type="password" placeholder="密码" @keyup.enter="doLogin" autocomplete="current-password"></div>
+      <div v-if="captchaEnabled" class="auth-captcha">
+        <input v-model="captchaCode" class="auth-field" style="flex:1" placeholder="验证码" @keyup.enter="doLogin" autocomplete="off">
+        <img v-if="captchaImg" :src="captchaImg" alt="点击刷新" title="点击刷新" class="auth-captcha-img" @click="loadCaptcha">
+      </div>
+      <button class="auth-btn" :disabled="loginBusy" @click="doLogin">{{ loginBusy?'登录中...':'登录' }}</button>
+      <div class="auth-foot"><a @click="goReg()">创建账户 →</a></div>
+    </div>
+  </div>
+
+  <!-- ==================== REGISTER ==================== -->
+  <div v-else-if="view==='register'" class="auth-scene">
+    <div class="spectrum-line"></div><div class="spectrum-line"></div><div class="spectrum-line"></div><div class="spectrum-line"></div>
+    <div class="auth-card" v-if="!regOk">
+      <div class="mark" style="background:linear-gradient(135deg,var(--w4),var(--w5))">+</div>
+      <h1>创建账户</h1>
+      <p class="subtitle">注册即享 7 天免费使用</p>
+      <div class="auth-err" v-if="regMsg">{{ regMsg }}</div>
+      <div class="auth-field"><input v-model="regF.username" placeholder="用户名"></div>
+      <div class="auth-field"><input v-model="regF.password" type="password" placeholder="密码（至少8位，含字母和数字）"></div>
+      <div class="auth-field"><input v-model="regF.password2" type="password" placeholder="确认密码"></div>
+      <div class="auth-field"><input v-model="regF.realname" placeholder="姓名（可选）"></div>
+      <div class="auth-field"><input v-model="regF.email" type="email" placeholder="邮箱（可选）"></div>
+      <div class="auth-field"><input v-model="regF.mobile" placeholder="手机（可选）"></div>
+      <button class="auth-btn" :disabled="regBusy" @click="doRegister" style="background:linear-gradient(135deg,#059669,#0891b2)">{{ regBusy?'注册中...':'立即注册' }}</button>
+      <div class="auth-foot"><a @click="view='login'">← 返回登录</a></div>
+    </div>
+    <div class="auth-card auth-success" v-else>
+      <div class="icon">✅</div>
+      <h1>{{ regMsg }}</h1>
+      <p class="subtitle" style="margin-top:6px">正在跳转至控制台...</p>
+    </div>
+  </div>
+
+  <!-- ==================== APP SHELL ==================== -->
+  <div v-else class="app-shell">
+    <!-- Mobile Top Bar -->
+    <div class="mob-bar">
+      <button class="burger" @click="drawer=true">☰</button>
+      <span class="title">用户中心</span>
+      <div class="mb-av" :style="{background:avUrl?'':avColor}"><img v-if="avUrl" :src="avUrl" style="width:100%;height:100%;object-fit:cover;border-radius:50%"/><span v-else>{{ fc(uname) }}</span></div>
+    </div>
+    <!-- Mobile Drawer -->
+    <div class="dr-bg" :class="{on:drawer}" @click="drawer=false"></div>
+    <div class="dr-panel" :class="{on:drawer}">
+      <div class="dr-head">
+        <div class="av" :style="{background:avUrl?'':avColor}"><img v-if="avUrl" :src="avUrl" style="width:100%;height:100%;object-fit:cover;border-radius:50%"/><span v-else>{{ fc(uname) }}</span></div>
+        <div class="nm">{{ uname }}</div>
+        <div class="pl">{{ pname }}</div>
+      </div>
+      <div v-for="n in fullNav" :key="n.id" class="nav-row" :class="{active:page===n.id}" @click="go(n.id)">
+        <span class="nr-dot" :style="{background:page===n.id?n.dot:'transparent'}"></span><span>{{ n.label }}</span>
+      </div>
+      <div class="nav-divider"></div>
+      <div class="nav-row" @click="doLogout()"><span class="nr-dot"></span><span>退出登录</span></div>
+    </div>
+
+    <!-- Desktop Sidebar -->
+    <div class="sidebar">
+      <div class="side-user">
+        <div class="su-av" :style="{background:avUrl?'':avColor}"><img v-if="avUrl" :src="avUrl" style="width:100%;height:100%;object-fit:cover;border-radius:50%"/><span v-else>{{ fc(uname) }}</span></div>
+        <div class="su-name">{{ uname }}</div>
+        <div class="su-plan">{{ pname }}</div>
+      </div>
+      <div v-for="n in tabs" :key="n.id" class="nav-row" :class="{active:page===n.id}" @click="go(n.id)">
+        <span class="nr-dot" :style="{background:page===n.id?n.dot:'transparent'}"></span><span>{{ n.label }}</span>
+      </div>
+      <div class="nav-divider"></div>
+      <div class="nav-row" :class="{active:page==='profile'}" @click="editProfile()"><span class="nr-dot" :style="{background:page==='profile'?'var(--w7)':'transparent'}"></span><span>编辑资料</span></div>
+      <div class="nav-row" :class="{active:page==='password'}" @click="go('password')"><span class="nr-dot" :style="{background:page==='password'?'var(--w1)':'transparent'}"></span><span>修改密码</span></div>
+      <div class="nav-fill"></div>
+      <div class="nav-row" @click="doLogout()"><span class="nr-dot"></span><span>退出登录</span></div>
+    </div>
+
+    <!-- ========== MAIN PANEL ========== -->
+    <div class="main-panel">
+      <div v-if="flash" :class="flashT==='err'?'flash-err':'flash-ok'">{{ flash }}</div>
+
+      <!-- DASHBOARD -->
+      <div v-if="page==='dashboard'" class="page-in" :key="'d'">
+        <div class="card">
+          <div class="user-strip">
+            <div class="us-av" :style="{background:avUrl?'':avColor}"><img v-if="avUrl" :src="avUrl" style="width:100%;height:100%;object-fit:cover;border-radius:50%"/><span v-else>{{ fc(uname) }}</span></div>
+            <div>
+              <div class="us-name">{{ uname }}</div>
+              <div class="us-plan">{{ pname||'默认套餐' }} <span :class="profile.status==='enabled'?'badge badge-on':'badge badge-off'">{{ profile.status==='enabled'?'正常':'禁用' }}</span></div>
+            </div>
+          </div>
+          <div class="stat-row">
+            <div class="stat-cell"><div class="sc-num">{{ pname||'默认' }}</div><div class="sc-lbl">套餐</div></div>
+            <div class="stat-cell"><div class="sc-num" style="color:var(--w3)">{{ (profile.balance||0)>0?'¥'+Number(profile.balance).toFixed(2):'—' }}</div><div class="sc-lbl">余额 <a @click="showRecharge=true;rechMsg=''" style="color:var(--w5);cursor:pointer;font-size:11px;margin-left:2px;text-decoration:none;font-weight:600">充值</a></div></div>
+            <div class="stat-cell"><div class="sc-num">{{ profile.online_count||0 }}</div><div class="sc-lbl">在线</div></div>
+            <div class="stat-cell">
+              <div class="sc-num" :style="{color:remainDays(profile.expire_time)>7?'var(--w4)':remainDays(profile.expire_time)>0?'var(--w3)':'var(--w1)'}">
+                {{ remainDays(profile.expire_time)>0?remainDays(profile.expire_time):(remainDays(profile.expire_time)===0?'今天':'—') }}
+              </div>
+              <div class="sc-lbl">{{ remainDays(profile.expire_time)>0?'剩余天数':(remainDays(profile.expire_time)===0?'到期':'') }}</div>
+            </div>
+          </div>
+
+          <div v-if="showRecharge" class="cnf-backdrop" @click="showRecharge=false"></div>
+          <div v-if="showRecharge" class="cnf-box recharge-box">
+            <h3>余额充值</h3>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+              <span class="price-chip" :class="{sel:rechAmt===10}" @click="rechAmt=10">¥10</span>
+              <span class="price-chip" :class="{sel:rechAmt===50}" @click="rechAmt=50">¥50</span>
+              <span class="price-chip" :class="{sel:rechAmt===100}" @click="rechAmt=100">¥100</span>
+              <span class="price-chip" :class="{sel:rechAmt===200}" @click="rechAmt=200">¥200</span>
+              <span class="price-chip" :class="{sel:rechAmt===500}" @click="rechAmt=500">¥500</span>
+            </div>
+            <div class="f-row"><label>自定义金额</label><input v-model.number="rechAmt" type="number" min="1" max="10000" placeholder="输入金额"></div>
+            <div class="cnf-price">¥{{ Number(rechAmt||0).toFixed(2) }}</div>
+            <div v-if="rechMsg" class="flash-err">{{ rechMsg }}</div>
+            <button class="btn btn-1 btn-wide" :disabled="rechBusy" @click="doRecharge">{{ rechBusy?'处理中...':'支付宝支付 ¥'+Number(rechAmt||0).toFixed(2) }}</button>
+            <button class="btn btn-2 btn-wide" style="margin-top:4px" @click="showRecharge=false;rechMsg=''">取消</button>
+          </div>
+          <div v-if="profile.expire_time" :class="cls('exp-alert',remainDays(profile.expire_time)>7?'':remainDays(profile.expire_time)>0?'warn':'danger')">
+            <span class="ea-dot"></span>到期: {{ fmtFull(profile.expire_time) }}
+          </div>
+        </div>
+        <!-- Online session -->
+        <div class="card" v-if="online">
+          <div class="card-hd"><h2>当前在线</h2></div>
+          <div class="stat-row">
+            <div class="stat-cell"><div class="sc-num">{{ online.framed_ipaddr||'—' }}</div><div class="sc-lbl">IP</div></div>
+            <div class="stat-cell"><div class="sc-num">{{ fmtTime(online.session_time||0) }}</div><div class="sc-lbl">时长</div></div>
+            <div class="stat-cell"><div class="sc-num">{{ fmtBytes(online.acct_input_total||0) }}</div><div class="sc-lbl">上传</div></div>
+            <div class="stat-cell"><div class="sc-num">{{ fmtBytes(online.acct_output_total||0) }}</div><div class="sc-lbl">下载</div></div>
+          </div>
+          <div style="margin-top:8px;font-size:11px;color:var(--dim)">{{ online.nas_id||online.nas_addr||'—' }} · MAC {{ online.mac_addr||'—' }}</div>
+        </div>
+        <div class="card none" v-else><div class="ic">⎔</div><div class="tx">当前不在线</div></div>
+      </div>
+
+      <!-- PROFILE -->
+      <div v-else-if="page==='profile'" class="page-in" :key="'p'">
+        <div class="card">
+          <div class="card-hd"><h2>编辑资料</h2></div>
+          <div class="f-row"><label>姓名</label><input v-model="profileF.realname"></div>
+          <div class="f-row"><label>邮箱</label><input v-model="profileF.email" type="email"></div>
+          <div class="f-row"><label>手机</label><input v-model="profileF.mobile"></div>
+          <div class="f-row"><label>头像</label><div style="display:flex;align-items:center;gap:10px"><div style="width:60px;height:60px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;color:#fff;overflow:hidden;flex-shrink:0" :style="{background:avUrl?'':avColor}"><img v-if="avUrl" :src="avUrl" style="width:100%;height:100%;object-fit:cover"/><span v-else>{{ fc(uname) }}</span></div><div><input type="file" accept="image/*" @change="uploadAvatar" style="font-size:12px"/><div style="font-size:10px;color:var(--dim);margin-top:4px">支持 JPG/PNG/GIF，不超过2MB</div></div></div></div>
+            <div class="f-row"><label>地址</label><input v-model="profileF.address"></div>
+          <button class="btn btn-1 btn-wide" @click="saveProfile">保存</button>
+          <button class="btn btn-2 btn-wide" style="margin-top:6px" @click="go('dashboard')">取消</button>
+        </div>
+      </div>
+
+      <!-- PASSWORD -->
+      <div v-else-if="page==='password'" class="page-in" :key="'pw'">
+        <div class="card">
+          <div class="card-hd"><h2>修改密码</h2></div>
+          <div class="f-row"><label>原密码</label><input v-model="pwdF.old_password" type="password"></div>
+          <div class="f-row"><label>新密码</label><input v-model="pwdF.new_password" type="password"></div>
+          <div class="f-row"><label>确认</label><input v-model="pwdF.new_password2" type="password"></div>
+          <button class="btn btn-1 btn-wide" @click="changePwd">修改密码</button>
+          <button class="btn btn-2 btn-wide" style="margin-top:6px" @click="go('dashboard')">返回</button>
+        </div>
+      </div>
+
+      <!-- SECURITY / TOTP -->
+      <div v-else-if="page==='security'" class="page-in" :key="'sec'">
+        <div class="card">
+          <div class="card-hd"><h2>🔐 二次验证 (Google Authenticator)</h2></div>
+          <div v-if="totpBound" style="text-align:center;padding:10px 0">
+            <div style="font-size:40px;margin-bottom:8px">✅</div>
+            <div style="font-size:14px;font-weight:600;margin-bottom:4px">已绑定 Google 验证器</div>
+            <div style="font-size:12px;color:var(--dim);margin-bottom:16px">登录时需输入验证码进行二次验证</div>
+            <button class="btn btn-3 btn-wide" @click="unbindTOTP">解绑验证器</button>
+          </div>
+          <div v-else>
+            <div v-if="!totpQR" style="text-align:center;padding:10px 0">
+              <div style="font-size:40px;margin-bottom:8px">🛡️</div>
+              <div style="font-size:14px;font-weight:600;margin-bottom:4px">未绑定 Google 验证器</div>
+              <div style="font-size:12px;color:var(--dim);margin-bottom:16px">绑定后登录更安全，建议开启</div>
+              <button class="btn btn-1 btn-wide" @click="genTOTP" :disabled="totpBusy">{{ totpBusy?'生成中...':'立即绑定' }}</button>
+            </div>
+            <div v-else>
+              <div style="text-align:center;margin:12px 0">
+                <img :src="totpQR" style="width:180px;height:180px;border-radius:12px;border:2px solid var(--border)" alt="TOTP QR">
+                <div style="font-size:12px;color:var(--dim);margin-top:8px">
+                  使用 <b>Google Authenticator</b> 扫描二维码<br/>
+                  或手动输入密钥: <code style="background:var(--void);padding:2px 6px;border-radius:4px">{{ totpSecret }}</code>
+                </div>
+              </div>
+              <div class="f-row" style="margin-top:12px">
+                <label>验证码</label>
+                <input v-model="totpCode" type="text" placeholder="请输入 6 位验证码" maxlength="6" style="text-align:center;font-size:20px;letter-spacing:8px" @keyup.enter="verifyTOTP">
+              </div>
+              <div v-if="totpMsg" class="flash-err" style="margin-bottom:8px">{{ totpMsg }}</div>
+              <button class="btn btn-1 btn-wide" @click="verifyTOTP" :disabled="totpBusy">{{ totpBusy?'验证中...':'确认绑定' }}</button>
+              <button class="btn btn-2 btn-wide" style="margin-top:6px" @click="totpQR='';totpSecret='';totpCode='';totpMsg=''">取消</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- HISTORY -->
+      <div v-else-if="page==='history'" class="page-in" :key="'h'">
+        <div class="card">
+          <div class="card-hd"><h2>上网记录</h2></div>
+          <div v-if="!history.length" class="none"><div class="ic">∅</div><div class="tx">暂无记录</div></div>
+          <div class="lst-row" v-for="h in history" :key="h.acct_start_time">
+            <div class="lst-main">
+              <div class="lst-title">{{ fmtFull(h.acct_start_time) }} <span v-if="h.is_online" class="badge badge-on" style="margin-left:4px">● 实时</span></div>
+              <div class="lst-sub">IP {{ h.framed_ipaddr||'—' }} · {{ fmtTime(h.acct_session_time) }}</div>
+            </div>
+            <div style="text-align:right">
+              <div class="lst-sub">↑ {{ fmtBytes(h.acct_input_total) }}</div>
+              <div class="lst-sub">↓ {{ fmtBytes(h.acct_output_total) }}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- PAYMENTS -->
+      <div v-else-if="page==='payments'" class="page-in" :key="'pay'">
+        <div class="card">
+          <div class="card-hd"><h2>缴费记录</h2></div>
+          <div v-if="!payments.length" class="none"><div class="ic">◇</div><div class="tx">暂无记录</div></div>
+          <div class="lst-row" v-for="p in payments" :key="p.id">
+            <div class="lst-main">
+              <div class="lst-title">{{ p.remark||p.type }}
+                <span v-if="p.status==='pending'" class="badge badge-warn">待支付</span>
+                <span v-else-if="p.status==='paid'" class="badge badge-on">已支付</span>
+                <span v-else-if="p.status==='failed'" class="badge badge-off">失败</span>
+                <span v-else-if="p.status==='refunded'" class="badge badge-off">已退款</span>
+              </div>
+              <div class="lst-sub">{{ fmtFull(p.paid_at) }} · {{ p.payment_method==='balance'?'余额':p.payment_method }}{{ p.trade_no?' · 订单:'+p.trade_no.slice(-16):'' }}</div>
+            </div>
+            <div style="text-align:right">
+              <div class="lst-amt" :style="{color:p.type==='recharge'?'var(--w4)':p.type==='refund'?'var(--w4)':'var(--w3)'}">{{ p.type==='recharge'?'+':'' }}¥{{ Number(p.amount).toFixed(2) }}</div>
+              <div class="lst-tag">{{ p.type==='recharge'?'充值':p.type==='plan_purchase'?'购套餐':p.type==='refund'?'退款':p.type }}</div>
+            </div>
+          </div>
+          <div v-if="payTotal>20" style="display:flex;justify-content:center;gap:8px;margin-top:10px">
+            <button class="btn btn-sm btn-2" :disabled="payPage<=1" @click="payPage--;loadPays()">上一页</button>
+            <span style="padding:5px 12px;font-size:11px;color:var(--dim)">{{ payPage }} / {{ Math.ceil(payTotal/20) }}</span>
+            <button class="btn btn-sm btn-2" :disabled="payPage>=Math.ceil(payTotal/20)" @click="payPage++;loadPays()">下一页</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- PLANS -->
+            <div v-else-if="page==='myplans'" class="page-in" :key="'myp'">
+        <div class="card" v-if="!myPlans.length">
+          <div class="none"><div class="ic">◈</div><div class="tx">暂无已购套餐，去商城逛逛吧</div></div>
+        </div>
+        <div class="card" v-for="up in myPlans" :key="up.id">
+          <div style="display:flex;align-items:center;justify-content:space-between">
+            <div>
+              <div style="font-size:15px;font-weight:700">{{ up.plan_name }}
+                <span v-if="up.status==='active'" class="badge badge-on">生效中</span>
+                <span v-else-if="up.status==='paused'" class="badge badge-warn">暂停</span>
+                <span v-else-if="up.status==='pending'" class="badge" style="background:rgba(99,102,241,.1);color:var(--w6)">待激活</span>
+                <span v-else class="badge badge-off">已失效</span>
+              </div>
+              <div style="font-size:12px;color:var(--dim);margin-top:4px">到期: {{ fmtDt(up.expire_time) }} · ¥{{ Number(up.price||0).toFixed(2) }} · {{ up.plan_type==='traffic'?'流量型':'时长型' }}</div>
+            </div>
+            <button v-if="up.status==='paused'" class="btn btn-1 btn-sm" @click="switchPlan(up.id)">启用此套餐</button>
+          </div>
+        </div>
+      </div>
+
+<div v-else-if="page==='plans'" class="page-in" :key="'pl'">
+        <div class="card"><div class="card-hd"><h2>套餐中心</h2></div></div>
+        <div class="plan-grid">
+
+<div class="plan-tile" v-for="p in plans" :key="p.id" @click="selPlan=p;selPricing=null;buyOk=false;buyMsg=''">
+            <div class="pt-name">{{ p.name }}</div>
+            <div class="pt-price">{{ (p.price||0)>0?'¥'+Number(p.price).toFixed(2):'免费' }}</div>
+            <div class="pt-desc">{{ p.plan_type==='traffic'?'流量 '+(p.traffic_limit_gb||0)+'GB':'时长 '+(p.duration_days||30)+'天' }} · {{ ((p.up_rate||0)/1024).toFixed(0) }}M / {{ ((p.down_rate||0)/1024).toFixed(0) }}M</div>
+            <div class="price-chips" v-if="p.pricings&&p.pricings.length">
+              <span class="price-chip" v-for="pp in p.pricings" :key="pp.id" :class="{sel:selPricing&&selPricing.id===pp.id}" @click.stop="selPlan=p;selPricing=pp;buyOk=false;buyMsg=''">{{ pp.period_name }} ¥{{ Number(pp.price).toFixed(2) }}</span>
+            </div>
+          </div>
+        </div>
+        <!-- Buy confirm -->
+        <div class="cnf-backdrop" v-if="selPlan&&!buyOk" @click="selPlan=null;selPricing=null"></div>
+        <div class="cnf-box" v-if="selPlan&&!buyOk">
+          <h3>确认购买</h3>
+          <div class="cnf-row"><span>套餐</span><strong>{{ selPlan.name }}</strong></div>
+          <div class="cnf-row" v-if="selPricing"><span>档位</span><strong>{{ selPricing.period_name }}</strong></div>
+          <div class="cnf-price">¥{{ Number((selPricing||selPlan).price).toFixed(2) }}</div>
+          <div class="cnf-row"><span>余额</span><span style="color:var(--w3)">¥{{ Number(profile.balance||0).toFixed(2) }}</span></div>
+          <div v-if="profile.expire_time && remainDays(profile.expire_time)>0" style="margin-top:8px;display:flex;gap:8px">
+            <span class="price-chip" :class="{sel:buyMode==='immediate'}" @click="buyMode='immediate'" style="cursor:pointer">立即生效</span>
+            <span class="price-chip" :class="{sel:buyMode==='queue'}" @click="buyMode='queue'" style="cursor:pointer">到期切换</span>
+          </div>
+          <div v-if="buyMode==='immediate'&&profile.expire_time&&remainDays(profile.expire_time)>0" style="font-size:11px;color:var(--dim);margin-top:4px">旧套餐剩余价值将退回余额</div>
+          <div v-if="buyMode==='queue'" style="font-size:11px;color:var(--dim);margin-top:4px">当前套餐到期后自动切换</div>
+          <div class="flash-err" v-if="buyMsg&&!buyOk" style="margin-top:8px">{{ buyMsg }}</div>
+          <button class="btn btn-1 btn-wide" style="margin-top:10px" :disabled="buying" @click="doBuy">{{ buying?'处理中...':'余额支付' }}</button>
+          <button v-if="alipayOn" class="btn btn-wide" style="margin-top:4px;background:#1677ff;color:#fff" :disabled="buying" @click="payForPlan()">支付宝支付</button>
+          <button class="btn btn-2 btn-wide" style="margin-top:4px" @click="selPlan=null;selPricing=null;buyMsg=''">取消</button>
+        </div>
+        <div class="card" v-if="buyOk" style="text-align:center;border-color:rgba(34,211,238,.1)">
+          <div style="font-size:40px;margin-bottom:8px">✓</div>
+          <h2 style="color:var(--w5)">购买成功</h2>
+          <div style="color:var(--dim);margin-top:6px;font-size:12px">{{ buyMsg }}</div>
+          <button class="btn btn-1 btn-wide" style="margin-top:12px" @click="selPlan=null;selPricing=null;buyOk=false;buyMsg='';go('dashboard')">返回概览</button>
+        </div>
+      </div>
+        <!-- DEVICES -->
+      <div v-else-if="page==='devices'" class="page-in" :key="'dv'">
+        <div class="card">
+          <div class="card-hd"><h2>绑定设备</h2></div>
+          <div class="f-row"><label>MAC 地址</label><input v-model="deviceF.mac_addr" placeholder="AA:BB:CC:DD:EE:FF"></div>
+          <div class="f-row"><label>设备名称</label><input v-model="deviceF.device_name" placeholder="我的手机"></div>
+          <button class="btn btn-1 btn-wide" @click="bindDev">绑定</button>
+        </div>
+        <div class="card">
+          <div v-if="!devices.length" class="none"><div class="ic">⊡</div><div class="tx">暂无绑定设备</div></div>
+          <div class="lst-row" v-for="d in devices" :key="d.id">
+            <div class="lst-main">
+              <div class="lst-title">{{ d.device_name||'未命名' }}</div>
+              <div class="lst-sub">{{ d.mac_addr }}</div>
+            </div>
+            <button class="btn btn-3 btn-sm" @click="unbindDev(d.id)">解绑</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+
+
+
+<!-- Bottom Tab Bar -->
+    <div class="bt-bar">
+      <div class="bt" v-for="t in tabs" :key="t.id" :class="{on:page===t.id}" @click="go(t.id)">
+        <span class="btic">{{ t.icon }}</span>{{ t.label }}
+      </div>
+    </div>
+  
+  `
+}).mount('#app')
+</script>
+</body>
+</html>
