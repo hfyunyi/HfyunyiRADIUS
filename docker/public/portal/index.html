@@ -7,8 +7,16 @@
 <script src="/portal/assets/vue.global.prod.js"></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
-body{font-family:-apple-system,'Segoe UI',sans-serif;background:linear-gradient(135deg,#f0f4f8,#e6ecf2);min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
-.login-card{background:#fff;border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,0.08);overflow:hidden;width:460px;max-width:100%;min-height:540px;display:flex;flex-direction:column;animation:fadeInUp .6s ease-out}
+body{font-family:-apple-system,'Segoe UI',sans-serif;background:#0d1320 url('/portal/assets/bj.png') center/cover no-repeat fixed;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;position:relative;overflow:hidden}
+/* Tech background */
+.bg-grid{position:fixed;inset:0;z-index:0;overflow:hidden}
+.bg-grid::before{content:'';position:absolute;inset:0;background:radial-gradient(circle at 50% 50%,rgba(13,19,32,0.5) 0%,rgba(13,19,32,0.8) 80%)}
+.grid-dots{position:absolute;inset:0;background-image:radial-gradient(circle,rgba(77,171,247,0.06) 1px,transparent 1px);background-size:40px 40px}
+.grid-lines{position:absolute;inset:0;background-image:linear-gradient(90deg,transparent 49.5%,rgba(77,171,247,0.02) 50%,transparent 50.5%),linear-gradient(0deg,transparent 49.5%,rgba(77,171,247,0.02) 50%,transparent 50.5%);background-size:80px 80px}
+.glow{position:absolute;border-radius:50%;filter:blur(60px);opacity:.12}
+.g1{width:400px;height:400px;background:#4dabf7;top:-100px;left:-100px}
+.g2{width:300px;height:300px;background:#339af0;bottom:-80px;right:-80px;opacity:.06}
+.login-card{position:relative;z-index:10;background:#fff;border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,0.3);overflow:hidden;width:460px;max-width:100%;min-height:540px;display:flex;flex-direction:column;animation:fadeInUp .6s ease-out}
 @keyframes fadeInUp{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
 
 .banner{position:relative;height:150px;overflow:hidden;flex-shrink:0}
@@ -17,6 +25,15 @@ body{font-family:-apple-system,'Segoe UI',sans-serif;background:linear-gradient(
 .banner-title{color:#fff;font-size:22px;font-weight:600;margin-bottom:8px;letter-spacing:1px}
 .banner-sub{color:rgba(255,255,255,.85);font-size:13px;letter-spacing:.5px}
 .banner-logo{width:48px;height:48px;border-radius:12px;background:linear-gradient(135deg,#2563eb,#8b5cf6);display:inline-flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;color:#fff;margin-bottom:10px}
+/* Portal tech decoration */
+.portal-tech{position:relative;width:60px;height:60px;display:inline-flex;align-items:center;justify-content:center;margin-bottom:10px}
+.pt-circle{position:absolute;border:1px solid rgba(255,255,255,.2);border-radius:50%}
+.ptc-1{width:56px;height:56px;border-color:rgba(255,255,255,.12)}
+.ptc-2{width:38px;height:38px;border-color:rgba(255,255,255,.18)}
+.ptc-3{width:20px;height:20px;border-color:rgba(255,255,255,.25);border-style:dashed}
+.pt-radar{position:absolute;width:44px;height:44px;border-radius:50%;background:conic-gradient(from 220deg,transparent 0deg,rgba(255,255,255,.05) 60deg,transparent 120deg);animation:ptr 6s linear infinite}
+@keyframes ptr{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+.pt-core{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.3);box-shadow:0 0 8px rgba(255,255,255,.3);position:relative;z-index:2}
 
 .bas-bar{background:#f0f7ff;border-bottom:1px solid #d6e8ff;padding:8px 20px;font-size:12px;color:#4a6fa5;display:flex;gap:16px;flex-wrap:wrap}
 .bas-bar span{white-space:nowrap}
@@ -27,10 +44,14 @@ body{font-family:-apple-system,'Segoe UI',sans-serif;background:linear-gradient(
 .form-title{font-size:16px;font-weight:600;color:#1a1a2e;margin-bottom:20px}
 .input-group{margin-bottom:16px}
 .input-group label{display:block;font-size:13px;color:#555;margin-bottom:5px;font-weight:500}
-.input-group input{width:100%;padding:11px 14px;border-radius:8px;border:1px solid #dde1e6;background:#fafbfc;font-size:14px;outline:none;transition:all .2s;color:#333}
-.input-group input:focus{border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.12);background:#fff}
+.input-field{display:flex;align-items:center;border:1px solid #dce4ec;border-radius:6px;padding:0 12px;height:42px;transition:all .25s;background:#fafbfd}
+.input-field:focus-within{border-color:#4dabf7;box-shadow:0 0 0 3px rgba(77,171,247,.08);background:#fff}
+.input-field input{flex:1;border:none;outline:none;font-size:13px;color:#333;background:transparent;height:100%}
+.input-field input::placeholder{color:#bbb}
+.field-icon{color:#adb5bd;display:flex;align-items:center;margin-right:8px;flex-shrink:0}
+.field-icon svg{width:16px;height:16px}
 .btn{width:100%;padding:12px;border-radius:8px;border:none;font-size:15px;font-weight:600;cursor:pointer;transition:all .2s}
-.btn-primary{background:linear-gradient(135deg,#1a2980,#1e40af);color:#fff;margin-top:8px;box-shadow:0 4px 12px rgba(26,41,128,.2)}
+.btn-primary{background:#2d9bf0;color:#fff;margin-top:8px;border-radius:6px;letter-spacing:6px}
 .btn-primary:hover{transform:translateY(-1px);box-shadow:0 6px 20px rgba(26,41,128,.3)}
 .btn-primary:disabled{opacity:.6;cursor:not-allowed;transform:none}
 .error{background:#fef0f0;color:#e53e3e;padding:10px 14px;border-radius:8px;font-size:13px;margin-bottom:14px;display:none}
@@ -113,13 +134,17 @@ body{font-family:-apple-system,'Segoe UI',sans-serif;background:linear-gradient(
 </style>
 </head>
 <body>
+<div class="bg-grid"><div class="grid-dots"></div><div class="grid-lines"></div><div class="glow g1"></div><div class="glow g2"></div></div>
 <div id="app">
   <!-- ========== 登录卡片 ========== -->
   <div class="login-card" v-if="!session || loggedOut">
     <div class="banner">
-      <div class="banner-bg" style="background:linear-gradient(135deg,#0f2027,#203a43,#2c5364)">
+      <div class="banner-bg" style="background:linear-gradient(135deg,#1a3a6e,#0f2b5c 60%,#0a2048)">
         <div class="banner-content">
-          <div class="banner-logo">Y</div>
+          <div class="portal-tech">
+            <div class="pt-circle ptc-1"></div><div class="pt-circle ptc-2"></div><div class="pt-circle ptc-3"></div>
+            <div class="pt-radar"></div><div class="pt-core"></div>
+          </div>
           <h1 class="banner-title">YUNYIRADIUS 网络认证</h1>
           <p class="banner-sub">安全认证 · 便捷登录 · 专业服务</p>
         </div>
@@ -143,16 +168,20 @@ body{font-family:-apple-system,'Segoe UI',sans-serif;background:linear-gradient(
       <div class="form-title">账号密码登录</div>
       <div class="error" :style="{display:errMsg?'block':'none'}">{{ errMsg }}</div>
       <div class="input-group">
-        <label>用户名</label>
-        <input v-model="username" type="text" placeholder="请输入用户名" @keyup.enter="doLogin" autocomplete="username">
+        <div class="input-field">
+          <span class="field-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
+          <input v-model="username" type="text" placeholder="用户名" @keyup.enter="doLogin" autocomplete="username">
+        </div>
       </div>
       <div class="input-group">
-        <label>密码</label>
-        <input v-model="password" type="password" placeholder="请输入密码" @keyup.enter="doLogin" autocomplete="current-password">
+        <div class="input-field">
+          <span class="field-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg></span>
+          <input v-model="password" type="password" placeholder="密码" @keyup.enter="doLogin" autocomplete="current-password">
+        </div>
       </div>
       <button class="btn btn-primary" @click="doLogin" :disabled="loading">
         <span v-if="loading" class="spinner"></span>
-        <span v-else>连接网络</span>
+        <span v-else>登 录</span>
       </button>
     </div>
 
@@ -281,6 +310,15 @@ createApp({
   setup(){
     const username=ref(''),password=ref(''),loading=ref(false),errMsg=ref(''),session=ref(null),loggedOut=ref(false),autoLoginMethod=ref('')
     const api='/api/v1/portal/api'
+
+    // Animated character — mouse tracking
+    const mouseX=ref(0),mouseY=ref(0),charActive=ref(false)
+    let charTimer=null
+    function onMouseMove(e){mouseX.value=e.clientX;mouseY.value=e.clientY}
+    function onCharActive(){charActive.value=true;clearTimeout(charTimer);charTimer=setTimeout(()=>charActive.value=false,1500)}
+    function pupilPos(elId,maxD){const el=document.getElementById(elId);if(!el)return'0 0';const r=el.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,sign=password.value? -1:1,dx=(mouseX.value-cx)*sign,dy=(mouseY.value-cy)*sign,d=Math.min(Math.sqrt(dx*dx+dy*dy),maxD||6),a=Math.atan2(dy,dx);return Math.cos(a)*d+'px '+Math.sin(a)*d+'px'}
+    onMounted(()=>window.addEventListener('mousemove',onMouseMove))
+    onUnmounted(()=>{window.removeEventListener('mousemove',onMouseMove);clearTimeout(charTimer)})
 
     const q=new URLSearchParams(window.location.search)
     const basParams={
@@ -435,7 +473,7 @@ createApp({
     })
     onUnmounted(()=>stopPolling())
 
-    return{username,password,loading,errMsg,session,loggedOut,autoLoginMethod,basParams,doLogin,doLogout,doRelogin,formatBytes,formatTime,fmtDt,nowStr,totpNeeded,totpSecret,totpQR,totpCode,totpErr,totpOk,checkTOTP,doTOTPVerify,doTOTPBind,totpInput,focusTotpInput,totpAuthUrl,copySecret}
+    return{username,password,loading,errMsg,session,loggedOut,autoLoginMethod,basParams,doLogin,doLogout,doRelogin,formatBytes,formatTime,fmtDt,nowStr,totpNeeded,totpSecret,totpQR,totpCode,totpErr,totpOk,checkTOTP,doTOTPVerify,doTOTPBind,totpInput,focusTotpInput,totpAuthUrl,copySecret,mouseX,mouseY,charActive,onCharActive,pupilPos}
   }
 }).mount('#app')
 </script>
