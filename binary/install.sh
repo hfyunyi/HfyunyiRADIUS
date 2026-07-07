@@ -31,6 +31,7 @@ prompt() {
 rand_hex()  { openssl rand -hex 16 2>/dev/null || cat /dev/urandom | tr -dc 'a-f0-9' | head -c 32; }
 rand_b64()  { openssl rand -base64 32 2>/dev/null || cat /dev/urandom | tr -dc 'A-Za-z0-9+/' | head -c 44; }
 rand_pass() { cat /dev/urandom | tr -dc 'A-Za-z0-9' | head -c 16; }
+get_ips()   { ip -o addr show 2>/dev/null | grep 'inet ' | grep -v '127.0.0.1' | awk '{print $4}' | cut -d/ -f1 | tr '\n' ' ' | sed 's/ $//'; }
 
 # ---- 1. 架构检查 ----
 ARCH=$(uname -m)
@@ -268,10 +269,17 @@ systemctl status yunyiradius --no-pager -l
 	    sleep 2
 	done
 
-	echo ""
-	echo -e "${GREEN}========================================${NC}"
-	echo -e "${GREEN}   Installation Complete!${NC}"
-	echo -e "${GREEN}   Admin URL: http://<server-ip>:${WEB_PORT}/admin${NC}"
+		IPS=$(get_ips)
+		echo ""
+		echo -e "${GREEN}========================================${NC}"
+		echo -e "${GREEN}   Installation Complete!${NC}"
+		if [ -n "$IPS" ]; then
+		    for ip in $IPS; do
+		        echo -e "${GREEN}   Admin URL: http://${ip}:${WEB_PORT}/admin${NC}"
+		    done
+		else
+		    echo -e "${GREEN}   Admin URL: http://<server-ip>:${WEB_PORT}/admin${NC}"
+		fi
 	if [ -n "$ADMIN_PWD" ]; then
 	    echo -e "${GREEN}   Username: admin    Password: ${YELLOW}${ADMIN_PWD}${NC}"
 	    echo -e "${YELLOW}   !! Change password after first login !!${NC}"

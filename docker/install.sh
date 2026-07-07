@@ -30,6 +30,7 @@ prompt() {
 rand_hex()  { openssl rand -hex 16 2>/dev/null || cat /dev/urandom | tr -dc 'a-f0-9' | head -c 32; }
 rand_b64()  { openssl rand -base64 32 2>/dev/null || cat /dev/urandom | tr -dc 'A-Za-z0-9+/' | head -c 44; }
 rand_pass() { cat /dev/urandom | tr -dc 'A-Za-z0-9' | head -c 16; }
+get_ips()   { ip -o addr show 2>/dev/null | grep 'inet ' | grep -v '127.0.0.1' | awk '{print $4}' | cut -d/ -f1 | tr '\n' ' ' | sed 's/ $//'; }
 
 # ---- 1. 检查 Docker ----
 if ! command -v docker &>/dev/null; then
@@ -330,29 +331,43 @@ sleep 10
 docker compose ps
 
 	# Wait for app to start and grab the random admin password
-	echo ""
-	echo -e "${YELLOW}Waiting for app to start and fetch admin password...${NC}"
-	for i in $(seq 1 15); do
-	    ADMIN_PWD=$(docker compose logs app 2>/dev/null | grep "generated_password" | grep -oP "generated_password\S*\s+\K.*" | tail -1)
-	    if [ -n "$ADMIN_PWD" ]; then break; fi
-	    sleep 2
-	done
+        echo ""
+        echo -e "${YELLOW}Waiting for app to start and fetch admin password...${NC}"
+        for i in $(seq 1 15); do
+            ADMIN_PWD=$(docker compose logs app 2>/dev/null | grep "generated_password" | grep -oP "generated_password\S*\s+\K.*" | tail -1)
+            if [ -n "$ADMIN_PWD" ]; then break; fi
+            sleep 2
+        done
 
-	echo ""
-	echo -e "${GREEN}========================================${NC}"
-	echo -e "${GREEN}   Installation Complete!${NC}"
-	echo -e "${GREEN}   Admin URL: http://<server-ip>:${WEB_PORT}/admin${NC}"
-	if [ -n "$ADMIN_PWD" ]; then
-	    echo -e "${GREEN}   Username: admin    Password: ${YELLOW}${ADMIN_PWD}${NC}"
-	    echo -e "${YELLOW}   !! Change password after first login !!${NC}"
-	else
-	    echo -e "${YELLOW}   Username: admin (run: docker compose logs app | grep generated_password)${NC}"
-	fi
-	echo -e "${GREEN}========================================${NC}"
-	echo ""
+        IPS=$(get_ips)
+        echo ""
+        echo -e "${GREEN}========================================${NC}"
+        echo -e "${GREEN}   Installation Complete!${NC}"
+        if [ -n "$IPS" ]; then
+            for ip in $IPS; do
+                echo -e "${GREEN}   Admin URL: http://${ip}:${WEB_PORT}/admin${NC}"
+            done
+        else
+            echo -e "${GREEN}   Admin URL: http://<server-ip>:${WEB_PORT}/admin${NC}"
+        fi
+        if [ -n "$ADMIN_PWD" ]; then
+            echo -e "${GREEN}   Username: admin    Password: ${YELLOW}${ADMIN_PWD}${NC}"
+            echo -e "${YELLOW}   !! Change password after first login !!${NC}"
+        else
+            echo -e "${YELLOW}   Username: admin (run: docker compose logs app | grep generated_password)${NC}"
+        fi
+        echo -e "${GREEN}========================================${NC}"
+        echo ""
 
-if [ "$INFLUX_ENABLED" = "true" ]; then
-    echo "InfluxDB UI: http://<服务器IP>:18086  (用户: admin)"
+    if [ "$INFLUX_ENABLED" = "true" ]; then
+        if [ -n "$IPS" ]; then
+            for ip in $IPS; do
+                echo "InfluxDB UI: http://${ip}:18086  (\347\224\250\346\210\267: admin)"
+            done
+        else
+            echo "InfluxDB UI: http://<server-ip>:18086  (\347\224\250\346\210\267: admin)"
+        fi
+        echo ""
     echo ""
 fi
 
