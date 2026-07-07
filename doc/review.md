@@ -100,7 +100,7 @@
 - **项目介绍**：`docs/PROJECT_INTRO.md`（核心差异对比）
 
 ### 16:00 代码修复
-- **默认 workdir**：`/opt/yunyiradius` → `/opt/yunyiradius`
+- **默认 workdir**：`/opt/toughradius` → `/opt/yunyiradius`
 - **Portal 明文密码**：`portalLogin` 增加 `user.Password != req.Password` fallback
 - **收入统计过滤**：`status='paid'` 过滤掉 pending/failed
 
@@ -137,7 +137,80 @@
 - **前端编译修复**：i18n 文件损坏恢复，session_timeout_desc 重复键清理
 - **分页 bug 修复**：`perPage` → `pageSize=200`，后台 limit `200→1000`，解决配置只加载 20 条
 - **保存 bug 修复**：`getConfigValue` → `currentValue` 读取用户修改值，`await refetch` 确保刷新
+- **认证模板创建 400**：`proxy_id` 移除 `,string` tag，兼容前端数字格式
+- **system.Debug 生效**：`zap.AtomicLevel` 动态控制，DB 配置 `system.Debug` 实时切换日志级别
+- **dev 分支**：创建 dev 分支，日常开发推 dev，发布合并 main
+
+---
+
+## 2026-07-01
+
+### 开发分支管理
+- 创建 `dev` 分支，日常开发推 dev，稳定后合并 main
+- 发布库默认密码修正：`admin123` → `admin`
+- Docker 镜像 v1.3.0 更新推送
 - **新增 system 分组**：Debug / Language / MaxBackupFiles（3 项）
 - **新增 security 分组**：PasswordMinLength / LoginLock / SessionTimeout（4 项）
 - **新增 syslog 分组**：6 项
 - **安全配置真实生效**：PasswordMinLength → 密码校验，SessionTimeout → JWT TTL，LoginLock → 限流参数
+
+### TOTP 二级验证完善
+- **Portal 二维码修复**：已绑定 Google Authenticator 的用户二次登录不再显示二维码
+  - 后端：`portalTOTPQR` 响应新增 `is_new` 字段，标识密钥是否刚生成
+  - 前端：`checkTOTP()` 仅 `is_new=true` 时显示 QR，已绑定只显示验证码输入
+- **Portal 登录页 TOTP UI 美化**：
+  - 密码验证通过后隐藏登录表单，只显示二次验证区域
+  - 验证码输入改为 6 个独立数字框（`.digit-box`），自动聚焦，满 6 位启用验证按钮
+  - 显示 "账号 xxx · 已通过密码验证" 确认提示
+- **管理端 TOTP 修复**：
+  - TOTP/MAC 卡片不再嵌套重叠，TOTP 卡片独立显示在 MAC 卡片上方
+  - 补充 `.config-card-left` / `.config-card-sub` CSS
+  - TOTP 开关添加 `@change="saveConfig"` 自动保存，与 Portal 服务开关行为一致
+- **用户门户 TOTP 管理**：
+  - 新增 "安全" 标签页（`public/portal/user.html`）
+  - 后端新增 4 个 API：`/api/user-portal/totp`（GET/DELETE）+ `/totp/bind`（POST）+ `/totp/verify`（POST）
+  - 支持绑定（QR 扫码 + 验证码确认）、解绑（确认对话框）、状态查看
+  - **bugfix**：TOTP 变量未在 `setup()` return 中暴露，导致模板渲染异常
+
+---
+
+## 2026-07-07
+
+### 发布安全加固：配置文件敏感信息脱敏
+
+- **问题**：发布库 `yunyiradius.yml` 包含真实开发环境密码/密钥/Token（DB密码、Redis密码、Web Secret、InfluxDB Token），用户直接部署有安全隐患
+- **修复**：
+  - 发布库配置文件所有敏感值替换为 `CHANGE_ME_*` 占位符
+  - `database.passwd` → `CHANGE_ME_DB_PASSWORD`
+  - `redis.password` → `CHANGE_ME_REDIS_PASSWORD`
+  - `web.secret` → `CHANGE_ME_WEB_SECRET`
+  - `influxdb.token` → `CHANGE_ME_INFLUX_TOKEN`
+  - `influxdb.enabled` 默认 `false`（用户按需开启）
+  - `influxdb.org` → `yunyiradius`（标准化）
+  - `influxdb.bucket` → `radius_metrics`（标准化）
+  - `system.workdir` → `/opt/yunyiradius`（与安装路径一致）
+  - Docker 配置 `docker-compose.yml` 同步使用 `CHANGE_ME_*` 占位符
+
+### InfluxDB 初始化与 Token 配置指导
+
+- **安装脚本完善**：`docker/install.sh` 和 `binary/install.sh` 均新增：
+  - 配置文件必改项逐条说明（数据库/Redis/JWT/InfluxDB）
+  - 安全随机密码生成命令（`openssl rand -hex 16` / `openssl rand -base64 32`）
+  - InfluxDB Token 三种获取方式（UI / CLI / Docker 预设环境变量）
+  - InfluxDB Docker 一键安装命令（含初始配置环境变量）
+  - 未修改配置时的拦截提示（exit 1）
+  - 服务就绪后 InfluxDB 连通性检查（`influx ping`）
+- **docker-compose.yml 更新**：
+  - InfluxDB 服务改用 `DOCKER_INFLUXDB_INIT_*` 环境变量（官方推荐自动初始化方式）
+  - 新增 `DOCKER_INFLUXDB_INIT_ADMIN_TOKEN` — 用户预设 Token，与 yunyiradius.yml 统一
+  - 新增 `DOCKER_INFLUXDB_INIT_RETENTION: 30d` — 默认数据保留 30 天
+- **默认账号说明**：`admin / admin`（首次登录后务必修改）
+
+### InfluxDB 指标上报说明
+
+- **采集周期**：每 30 秒（`@every 30s`）
+- **上报指标**：
+  - `radius_stats`: 总用户数（total_users）、在线用户数（online_users）、套餐数（total_profiles）
+  - `radius_today`: 今日认证数（auth_count）、今日计费数（acct_count）
+- **数据流向**：`collectInfluxMetrics()` → `InfluxWriter.WritePoint()` → 批量写 HTTP `/api/v2/write`
+- **前置条件**：`influxdb.enabled=true` + Token/Org/Bucket 正确配置 + InfluxDB 可连通

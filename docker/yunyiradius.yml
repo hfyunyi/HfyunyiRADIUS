@@ -1,24 +1,24 @@
 database:
   debug: false
-  host: 127.0.0.1
+  host: postgres
   idle_conn: 10
   max_conn: 100
   name: yunyiradius
-  passwd: yunyiradius_pg_2024
+  passwd: CHANGE_ME_DB_PASSWORD
   port: 5432
   type: postgres
   user: yunyiradius
 influxdb:
   batch_size: 100
-  bucket: alick
-  enabled: true
+  bucket: radius_metrics
+  enabled: false
   flush_interval: 10s
-  org: alick
-  token: bK-LUt0Jm4qJowkvXn73xUMipy6jVxgL0-anLSv6xDL1CfbcusVnHqsbtpCtBg3KevWWGJuGCY2lb_LI4J92SQ==
-  url: http://localhost:18086
+  org: yunyiradius
+  token: CHANGE_ME_INFLUX_TOKEN
+  url: http://influxdb:8086
 logger:
   file_enable: true
-  filename: /opt/toughradius/data/logs/yunyiradius.log
+  filename: /opt/yunyiradius/data/logs/yunyiradius.log
   mode: development
 radiusd:
   acct_port: 1813
@@ -32,13 +32,13 @@ radiusd:
   radsec_port: 2083
   radsec_worker: 100
 redis:
-  addr: 127.0.0.1:6379
+  addr: redis:6379
   db: 0
   dial_timeout: 5s
   enabled: true
   key_prefix: 'yunyi:'
   min_idle_conns: 5
-  password: yunyiradius_redis_2024
+  password: CHANGE_ME_REDIS_PASSWORD
   pool_size: 20
   read_timeout: 3s
   write_timeout: 3s
@@ -46,9 +46,9 @@ system:
   appid: YunyiRADIUS
   debug: true
   location: Asia/Shanghai
-  workdir: /opt/toughradius
+  workdir: /opt/yunyiradius
 web:
   host: 0.0.0.0
   port: 1816
-  secret: 9b6de5cc-0731-1203-xxtt-0f568ac9da37
+  secret: CHANGE_ME_WEB_SECRET
   tls_port: 1817
