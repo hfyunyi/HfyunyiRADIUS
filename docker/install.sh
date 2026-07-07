@@ -14,7 +14,6 @@ echo -e "${GREEN}========================================${NC}"
 echo ""
 
 # ---- 工具函数 ----
-# 提示输入，显示默认值，回车=使用默认值，输入 - = 跳过（留空/禁用）
 prompt() {
     local desc="$1" default="$2" var="$3"
     if [ -n "$default" ]; then
@@ -28,7 +27,6 @@ prompt() {
     eval "$var='$val'"
 }
 
-# 生成随机密钥
 rand_hex()  { openssl rand -hex 16 2>/dev/null || cat /dev/urandom | tr -dc 'a-f0-9' | head -c 32; }
 rand_b64()  { openssl rand -base64 32 2>/dev/null || cat /dev/urandom | tr -dc 'A-Za-z0-9+/' | head -c 44; }
 rand_pass() { cat /dev/urandom | tr -dc 'A-Za-z0-9' | head -c 16; }
@@ -58,23 +56,19 @@ echo -e "${GREEN}  配置向导（回车=使用推荐默认值）${NC}"
 echo -e "${GREEN}----------------------------------------${NC}"
 echo ""
 
-# -- 数据库 --
 echo -e "${YELLOW}>>> 数据库配置${NC}"
 prompt "  数据库密码"          "$(rand_pass)"   DB_PASS
 echo ""
 
-# -- Redis --
 echo -e "${YELLOW}>>> Redis 配置${NC}"
 prompt "  Redis 密码"          "$(rand_pass)"   REDIS_PASS
 echo ""
 
-# -- Web --
 echo -e "${YELLOW}>>> Web 管理后台${NC}"
 prompt "  JWT 签名密钥（安装后勿改）"  "$(rand_hex)"    WEB_SECRET
 prompt "  管理后台端口"         "1816"          WEB_PORT
 echo ""
 
-# -- InfluxDB（可选）--
 echo -e "${YELLOW}>>> InfluxDB 指标上报（可选）${NC}"
 read -p "$(echo -e "${CYAN}  是否启用 InfluxDB?${NC} [${YELLOW}y/N${NC}]: ")" inflx
 if [ "$inflx" = "y" ] || [ "$inflx" = "Y" ]; then
@@ -100,7 +94,6 @@ echo -e "${GREEN}----------------------------------------${NC}"
 echo -e "${GREEN}  写入配置文件...${NC}"
 echo -e "${GREEN}----------------------------------------${NC}"
 
-# 写入 yunyiradius.yml
 cat > yunyiradius.yml << YMLEOF
 database:
   debug: false
@@ -159,10 +152,7 @@ web:
 YMLEOF
 echo -e "  ${GREEN}✓ yunyiradius.yml${NC}"
 
-# 写入 docker-compose.yml
 cat > docker-compose.yml << DCEOF
-version: '3.8'
-
 services:
   app:
     image: registry.cn-hangzhou.aliyuncs.com/hfyunyi/yunyiradius:latest
@@ -285,15 +275,18 @@ echo ""
 echo -e "${GREEN}========================================${NC}"
 echo -e "${GREEN}   安装完成！${NC}"
 echo -e "${GREEN}   管理后台: http://<服务器IP>:${WEB_PORT}/admin${NC}"
-echo -e "${GREEN}   默认账号: admin / admin${NC}"
+echo -e "${YELLOW}   账号: admin（密码随机生成，运行下方命令获取）${NC}"
 echo -e "${GREEN}========================================${NC}"
+echo ""
+echo -e "${YELLOW}  ↓ 获取初始密码 ↓${NC}"
+echo "  docker compose logs app | grep generated_password"
+echo ""
 
 if [ "$INFLUX_ENABLED" = "true" ]; then
+    echo "InfluxDB UI: http://<服务器IP>:18086  (用户: admin)"
     echo ""
-    echo -e "InfluxDB UI: http://<服务器IP>:18086  (用户: admin)"
 fi
 
-echo ""
 echo "常用命令:"
 echo "  查看日志: docker compose logs -f app"
 echo "  重启服务: docker compose restart app"
