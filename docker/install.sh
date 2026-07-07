@@ -51,9 +51,10 @@ fi
 
 # ---- 2. 检测已有安装 ----
 EXISTING=0
-if docker ps --format '{{.Names}}' 2>/dev/null | grep -q "yunyiradius-"; then EXISTING=1; fi
-if [ -f "docker-compose.yml" ] || [ -f "yunyiradius.yml" ]; then EXISTING=1; fi
-if docker volume ls --format '{{.Name}}' 2>/dev/null | grep -q "pg_data\|redis_data\|app_data\|influx"; then EXISTING=1; fi
+# 检查容器（运行中或已停止）
+if docker ps -a --format '{{.Names}}' 2>/dev/null | grep -q "yunyiradius-"; then EXISTING=1; fi
+# 检查持久化卷
+if docker volume ls --format '{{.Name}}' 2>/dev/null | grep -qE "pg_data|redis_data|app_data|influx"; then EXISTING=1; fi
 
 if [ $EXISTING -eq 1 ]; then
     echo ""

@@ -46,8 +46,10 @@ echo "  安装目录: $INSTALL_DIR"
 
 # ---- 3. 检测已有安装 ----
 EXISTING=0
-if [ -f "$INSTALL_DIR/bin/yunyiradius" ] || [ -f "$INSTALL_DIR/conf/yunyiradius.yml" ]; then EXISTING=1; fi
-if systemctl is-enabled yunyiradius &>/dev/null; then EXISTING=1; fi
+# 检查程序文件
+if [ -f "$INSTALL_DIR/bin/yunyiradius" ] || [ -d "$INSTALL_DIR/data" ]; then EXISTING=1; fi
+# 检查 systemd 服务
+if systemctl list-unit-files yunyiradius.service &>/dev/null; then EXISTING=1; fi
 
 if [ $EXISTING -eq 1 ]; then
     echo ""
