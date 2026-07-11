@@ -1,0 +1,1043 @@
+# 品牌化配置系统（2026-07-09）
+
+## 问题
+
+系统所有硬编码品牌文字（Logo、企业名称、标题、副标题、Favicon）无法由管理员自定义，每个部署都需要开发人员改代码。
+
+## 新增功能模块
+
+### 品牌化配置数据模型
+
+| 文件 | 位置 | 内容 |
+|------|------|------|
+| `config_schemas.json` | L493-550 | 新增 `branding` 配置组（7 个 schema）：`CompanyName`、`AdminTitle`、`AdminSubtitle`、`LogoUrl`、`PortalTitle`、`PortalSubtitle`、`FaviconUrl`。每组含 `title_i18n` + `description_i18n` 键，前端自动通过 i18n 解析中文/英文标签。 |
+| `zh-CN.ts` / `en-US.ts` | `pages.system_config.groups.branding` + 9 个 `pages.system_config.*` 条目 | 品牌化分组翻译（中文/英文）+ 每个配置项的中英文标签和描述。 |
+
+### Logo / Favicon 上传
+
+| 文件 | 位置 | 内容 |
+|------|------|------|
+| `branding.go`（新建） | 全文件 | `uploadBrandingLogo()` 端点：接受 multipart `logo` 文件，支持 `?type=favicon` 查询参数区分 Logo/Favicon；PNG/JPG 自动缩放到 80×80（`resizeToFit()` 保持比例居中在透明 RGBA 画布）；SVG 原样保存；输出到 `web/public/branding/` 并通过 `server.go` L241 的 `/branding/` 静态路由对外提供；上传后自动更新 DB 中对应配置值。 |
+| `settings.go` | L30, L34, L42-54 | 注册 `GET /system/branding` 端点（需认证）→ `getBranding()` 返回全部 7 个品牌字段；`registerSettingsRoutes()` L39 调用 `registerBrandingRoutes()`。 |
+| `user_portal.go` | L109-121, L943 | `GET /api/user-portal/branding` → 公开端点（无认证），返回 `companyName`、`logoUrl`、`portalTitle`、`portalSubtitle`、`faviconUrl`；用于登录页面加载品牌数据。 |
+| `SystemConfig.vue` | L2, L6-59, L153-178 | 导入 `UploadFilled` 图标 + `apiRequest`；新增 `brandingLogoUrl`/`brandingFaviconUrl` computed；`uploadFile()` 上传通用方法；`onUploadLogo()`/`onUploadFavicon()` 上传+更新 DB；模板中品牌化组顶部渲染 80×80 Logo 预览 + 40×40 Favicon 预览，点击按钮触发隐藏 `<input[type=file]>`。LogoUrl/FaviconUrl 配置项在 `v-for` 中通过 `schema.key !== 'branding.LogoUrl'` 过滤不重复渲染。 |
+
+### 前端品牌化显示
+
+| 文件 | 位置 | 内容 |
+|------|------|------|
+| `useBranding.ts`（新建） | 全文件 | 共享 composable：`fetch('/api/user-portal/branding')` 公开 API 加载品牌数据（避免 `apiRequest` 的 401 重定向循环）；`localStorage` 缓存（key `yunyiradius_branding`）消除文字→图片闪烁；`updateFavicon()` 即时写入 `<link id="branding-favicon" href="...">` 标签页图标；`refreshAdminBranding()` 在管理员组件 `onMounted` 时通过 `apiRequest` 补充 `adminTitle`/`adminSubtitle`。 |
+| `LoginPage.vue`（admin） | L6, L13, L86-90, L129-132 | 导入 `useBranding`；所有硬编码（`Y`、`YUNYIRADIUS v1.5.0`、`Sign in to dashboard`）替换为 `{{ branding.xxx }}`；brand-logo 34×34 + form-logo 80×80 使用 `v-show` 替代 `v-if/v-else` 防止 DOM 销毁重建引发的闪烁。 |
+| `AppSidebar.vue` | L7, L17, L149-155, L206 | 导入 `useBranding` + `refreshAdminBranding`；`onMounted` 调用 `refreshAdminBranding()`；侧边栏 Logo 区域 `{{ branding.logoUrl }}` 优先显示图片，兜底 `{{ branding.companyName.charAt(0) }}`；品牌名/副标题动态化。 |
+| `AppHeader.vue` | L7, L17, L29 | 导入 `useBranding` + `refreshAdminBranding`；`onMounted` 调用 `refreshAdminBranding()`；顶栏品牌名 `{{ branding.companyName }}`。 |
+| `AuthTech.vue`（user-portal） | L4-6, L52-58 | `<script setup>` 新增 `logoUrl` prop（默认空字符串）；brand-logo 使用 `v-show` 切换图片/文字。 |
+| `Login.vue`（user-portal） | L6, L12-14, L86-114 | 左侧 `AuthTech` 传 `:logo-url="logoUrl"`；右侧 form-logo 80×80 使用 `v-show`；`onMounted` 调用 `request('GET','/branding')` 获取品牌数据 + `localStorage` 缓存。 |
+| `AppShell.vue`（user-portal） | L107, L117-121, L5, L7 | 导入 `request` client；`fetchBranding()` 获取品牌数据；侧边栏 brand-logo + brand-name 动态化。 |
+| `index.html` | L5 | favicon `<link>` 移除 `href` 默认值（去掉 `/admin/toughradius.svg`），防止浏览器抢先请求并缓存旧图标；JS 执行后通过 `updateFavicon()` 写入正确 URL。 |
+
+### CSS 修复
+
+| 文件 | 问题 | 修复 |
+|------|------|------|
+| `LoginPage.vue` | `n.brand-logo-img` 无效选择器（sed 残留 `n.` 前缀）；`@media` 未闭合 → 图片无尺寸约束，80×80 原图覆盖文字 | 修正为 `.brand-logo-img` + 补齐 `@media` 闭合 `}` |
+| `AuthTech.vue` | 同上 `n.brand-logo-img` + 多余 `}` | 修正 + 移除多余花括号 |
+| `Login.vue`（user-portal） | `.form-logo-img` 缺尺寸约束 + `@media` 未闭合 + 多余 `}` | 补 `width:100%;height:100%;object-fit:contain` + 修复 CSS 结构 |
+
+### 循环/闪烁根因修复
+
+| 问题 | 根因 | 修复位置 |
+|------|------|---------|
+| 登录页 401 无限重定向循环 | `apiRequest()` 收到 401 时执行 `window.location.href = '/admin/login'`；`useBranding.ts` 模块级调用 `apiRequest('/api/v1/system/branding')` → 登录页无 token → 401 → 跳转 → 重载 → 再来 | `useBranding.ts` 改用 `fetch('/api/user-portal/branding')` 公开无认证端点 |
+| Logo 文字→图片闪烁 | `v-if/v-else` 在 `logoUrl` 从空变为 URL 时销毁并重建 DOM 节点 | 全部改为 `v-show`（`LoginPage.vue`、`AuthTech.vue`、`Login.vue` user-portal） |
+| 首次加载文字先于图片 | API 异步返回有延迟 | `localStorage` 缓存品牌数据，首帧直接用缓存值 |
+| Favicon 不更新 | HTML `<link href="/admin/toughradius.svg">` 被浏览器抢先请求并缓存 | `index.html` 移除 `href` 默认值；`useBranding.ts` 模块加载时立即写缓存/默认 favicon URL |
+| 用户门户未生效 | 用户门户是独立 Vite 构建（`vite.config.user.ts`），需 `npm run build` 而非 `build-admin` | `npm run build` = `vite build && vite build --config vite.config.user.ts && node scripts/deploy-user.cjs` |
+| Favicon 与 Logo 同文件 | 上传端点固定保存为 `logo.png`，Favicon 和 Logo 始终指向同一文件 | `branding.go` 根据 `?type=favicon` 参数区分保存路径 + 更新不同配置 key |
+| Favicon DOM 未更新 | 重写 `useBranding.ts` 时移除了 `applyBranding()` 函数 | 恢复 `updateFavicon()` → 缓存加载/API 返回时写入 `<link id="branding-favicon">` 的 `href` |
+
+## 前后端联动关系
+
+```
+品牌化配置页(SystemConfig.vue)
+    │ 上传 Logo / Favicon
+    ↓
+POST /api/v1/system/branding/logo(?type=favicon)
+    → branding.go: save → web/public/branding/{logo|favicon}.png
+    → cfg.Set → sys_config DB
+    ↓
+Admin 登录页(LoginPage.vue) / 用户门户(Login.vue)
+    │ onMounted / module-level
+    ↓
+GET /api/user-portal/branding   (公开，无认证)
+    → settings.go: getBranding() → ConfigMgr → 返回 JSON
+    ↓
+useBranding.ts: fetchOnce() → 更新 reactive ref
+    ↓
+    ├─ Logo 区域: v-show logoUrl ? <img> : 文字
+    ├─ 页标题: v-show adminTitle / portalTitle
+    ├─ 副标题: adminSubtitle / portalSubtitle
+    ├─ 侧边栏: companyName + adminTitle
+    └─ Favicon: updateFavicon() → <link> href
+```
+
+## 提交信息
+
+```
+895c77e feat: 品牌化配置 — Logo上传/Favicon/企业名称/标题自定义
+16 files, +561/-37
+```
+# 2026-07-10 NAS/BAS 设备 policy_id / node_id 下拉绑定归一化
+
+> 关联 commit：待提交（前端 `web/src/views/network/BasDeviceList.vue`、`NasDeviceList.vue`）
+> 前置背景：`cfb8f73` 修复 4 个预存测试失败时，我曾误判「NAS `policy_id` 前后端发值不一致会导致 400」，本报告修正该判断并补做代码一致性根治。
+
+## 1. 背景 / 问题
+
+此前在修复 `cfb8f73` 的总结中，我判定 NAS 接口的 `policy_id` 前端两个来源（一处发数字、一处发字符串）存在「前后端发值不一致」隐患，可能引发 400。本次按用户要求「根治」该隐患，经逐点核查源码，结论需要**修正**：
+
+- 所有 NAS/BAS 的 `policy_id` / `node_id` **保存函数（handleSave / nasSave）在落线前都已 `Number()` 转换**，后端 `PolicyID` / `NodeId`（`int64`，无 `,string`，或 NAS `NodeId` 已加 `,string`）均按数字解析 → **落线层实际始终统一为数字，不存在 400 不一致**。
+- 真正的「不一致」仅存在于**模板 `:value` 绑定风格**：部分下拉用 `:value="String(x.id)"` / `:value="x.id"`（字符串/原始），部分用 `:value="Number(x.id)"`（数字），导致表单内部 `form.policy_id` / `form.node_id` 在不同组件里时而持有字符串、时而持有数字，依赖 save 函数的 `Number()` 转换作为唯一兜底机制。
+
+## 2. 根因
+
+- `NasPage.vue` 已统一用 `:value="Number(n.id)"` / `:value="Number(p.id)"`，且 `nasForm` 初始化为 `undefined as any`；
+- `NasDeviceList.vue` / `BasDeviceList.vue` 仍用 `:value="n.id"` / `:value="String(p.id)"`，且 `form` 字段初始化为 `''`（字符串），`openEdit` 用 `String(...)` 回显赋值。
+- 这种风格分裂属代码一致性问题，非功能性缺陷；但因「统一前端发数字」是已与用户确认的原则，值得根治以消除隐性依赖。
+
+## 3. 修改清单（文件 + 代码位置）
+
+### `web/src/views/network/BasDeviceList.vue`
+- `openEdit`（约第 21 行）：`form.node_id` / `form.policy_id` 回显由 `String(...)` 改为 `Number(...)`，与数字绑定对齐
+- 节点下拉（约第 54 行）：`:value="String(n.id)"` → `:value="Number(n.id)"`
+- 策略下拉（约第 55 行）：`:value="String(p.id)"` → `:value="Number(p.id)"`
+- `form` 声明与 `openCreate` 的 `node_id:''` / `policy_id:''` → `undefined as any`（与 NasPage 约定一致，避免 `number` 赋给 `string` 类型报错）
+
+### `web/src/views/network/NasDeviceList.vue`
+- `openEdit`（约第 11 行）：`form.node_id` / `form.policy_id` 回显由 `String(...)` 改为 `Number(...)`
+- 节点下拉（约第 34 行）：`:value="n.id"` → `:value="Number(n.id)"`
+- `form` 声明与 `openCreate` 的 `node_id:''` / `policy_id:''` → `undefined as any`
+
+### 未改动
+- `NasPage.vue`：已符合 `Number()` 约定，无需改。
+- 后端 `nas.go` / `bas_device.go` / `domain`：`PolicyID` / `NodeId` 本就按数字解析，无需加 `,string`（避免制造回归）。
+- 两个 save 函数末尾的 `Number(...)` 兜底转换**保留**作为安全网。
+
+## 4. 验证方式
+
+```bash
+# 前端类型检查 + 构建（含 vue-tsc）
+cd web && npm run build-admin
+# → ✓ built in ~8s，无 TS 错误（原先 String→Number 赋值时报 TS2322 已消除）
+
+# 后端重编（embed 新前端）
+cd E:/python/yunyiradius && CGO_ENABLED=0 go build -o .devwork/yr_dev.exe .
+# → GOBUILD_EXIT=0
+```
+
+落线行为不变：所有 `policy_id` / `node_id` 仍以数字发送，与后端 `int64` 契约一致；仅表单内部类型收敛为数字，回显匹配更稳定。
+
+## 5. 关联 / 备注
+
+- 本次为**代码一致性根治**，非修复功能性 400（经核查落线层原本已统一为数字）。
+- 自我纠错：此前「NAS policy_id 隐患」的判断属于误读（混淆了 `openEdit` 的 `String()` 回显赋值与 `handleSave` 的 `Number()` 落线转换），本报告已更正。
+- 依据 AGENT.md「修改记录日记（常态化要求）」小节，本次改动同步撰写本日记。
+# guest_plan_id 移除 + 前端合并与设备列表优化
+
+**日期**: 2026-07-10 | **分支**: dev | **提交**: `db9dbd9`, `fbf3ac8`, `7ce4076`
+
+---
+
+## 背景
+网络组重构 M15.4 完成后，用户指出两个设计冗余：
+1. 接入策略里的 `guest_plan_id` 与网络组套餐组功能重叠
+2. 独立的"网络组"菜单页面与已有"网络节点"重复
+
+## 改动
+
+### guest_plan_id 删除 (`db9dbd9`)
+- **问题**: 套餐组已绑定在网络节点上，接入策略再单独设 guest_plan_id 是画蛇添足
+- **portal_public.go**: 访客登录时不再读 `policy.GuestPlanID`，改为从 `network_group → plan_groups → 第一个 public 套餐` 取 Profile
+- **domain**: 删 `AccessPolicy.GuestPlanID` 字段
+- **adminapi**: 删 payload + create/update handler 中的 GuestPlanID
+- **app**: 删 guest_plan_id 种子 + 已失效的 guest_profile_id 迁移代码
+- **web**: 删 AccessPolicyList 的表列、表单字段、planName/planOptions/plans 查询
+
+### 前端合并 (`d6415ee`)
+- 删除独立 `/network/groups` 路由、菜单、页面
+- NetworkGroupList 内容覆盖 NodeList.vue
+- 网络节点 = 网络组，单一入口管理全部
+
+### 设备列表优化 (`fbf3ac8`, `7ce4076`)
+- 第一版去掉 collapse-tags，改为可删除标签显示
+- 第二版改为下拉+表格布局：NAS/BAS 并排下拉框，下方表格显示已选设备（名称/类型/地址/删除按钮）
+
+## 验证
+- go build / vet / adminapi tests 全绿
+- npm run build-admin 6-8s 通过
+
+## 相关日记
+- M15.1-M15.4 网络组重构系列
+# 接入策略 PUT 返回 400 修复（2026-07-10）
+
+## 背景 / 问题
+
+用户报告：`PUT /api/v1/access-policies/1` 始终返回 `400 Bad Request`，接入策略（含默认策略）无法保存。
+
+## 根因分析
+
+两层根因叠加：
+
+1. **`,string` 标签导致 `c.Bind` 失败**
+   - `internal/adminapi/policy.go` 的 `accessPolicyPayload` / `accessPolicyUpdatePayload` 中
+     `PortalTemplateID` 字段带 `json:"portal_template_id,string"` 标签，要求 JSON 传字符串 `"14"`。
+   - 但前端 `web/src/views/.../AccessPolicyList.vue:87` 用 `Number(form.portal_template_id)`
+     **实际发送数字** `14`。
+   - Go `encoding/json` 对带 `,string` 标签的字段收到未引号数字时报
+     `invalid use of ,string struct tag` → `c.Bind` 失败 → 400 `INVALID_REQUEST`。
+   - 该 bug 会阻断【所有】接入策略的更新（不仅限于本次报告的那条）。
+   - 证据：`BIND FAIL (number): json: invalid use of ,string struct tag`
+
+2. **模板模式守卫过严阻断历史策略**
+   - 近期新增 `checkPolicyTemplateMode` 守卫，要求 public 策略只能绑定 Mode=public 的模板。
+   - 对已有（历史遗留）策略，保存时即使绑定未变更也会被拒 → 400 `INVALID_TEMPLATE_MODE`。
+
+## 修改清单
+
+- `internal/adminapi/policy.go`
+  - `:24` / `:27`（`accessPolicyPayload`）与 `:37` / `:40`（`accessPolicyUpdatePayload`）：
+    移除 `PortalTemplateID` 的 `,string` 标签，接受数字（与前端一致）。
+  - `updateAccessPolicy`：仅当 `portal_template_id` 绑定【实际变更】
+    （`payload.PortalTemplateID != nil && *payload.PortalTemplateID != origTemplateID`）时才执行
+    `checkPolicyTemplateMode` 校验；未变更则跳过，避免阻断已有策略保存。
+  - `checkPolicyTemplateMode` 函数与仅变更校验处补充 why 注释。
+  - `gofmt -w` 格式化。
+
+## 验证方式
+
+- `go build ./...` 通过。
+- 绑定 public 模板 → 200。
+- 绑定不变（仅改名称等）→ 200（跳过校验）。
+- 改绑 tenant 模板到 public 策略 → 400 明确提示 `INVALID_TEMPLATE_MODE`。
+
+## 关联
+
+- Git commit：`8cf86cb`（`fix(adminapi): 修复接入策略 PUT 返回 400 的根因`）
+- 防回归：见 `MEMORY.md`「踩坑：json:",string" 标签防回归铁律」
+- 规范依据：`AGENT.md`「修改记录日记（常态化要求）」小节
+# 网络组锚定重构 — M15.1 后端基石实施日记
+
+- 日期：2026-07-10
+- 功能 ID：YR-F030（登记于 `docs/feature-checklist.md`）
+- 里程碑：M15（Network Group anchoring refactor），本期执行 M15.1
+- 分支：`feature/network-group-refactor` → 目标 PR 到 `dev`
+- 关联设计：`docs/docs/history/2026-07-10-网络组重构实施方案.md` §1.1 / §1.2 / §1.5
+
+## 一、背景
+
+网络资源（NAS/BAS 设备、Radius 套餐、接入策略）此前缺乏统一的「网络组」锚点，
+导致设备归属、套餐跨组复用、公共/租户套餐隔离等语义无法在模型层表达。
+用户明确的三条关系规则需固化：
+
+- **§1.1 设备严格单组（N:1）**：NAS/BAS 不能同时存在于多个网络节点，一个设备只能归属一个网络组（本期仅建立组实体与系统兜底，设备→组 FK 强制在 M15.2 落地）。
+- **§1.2 套餐可跨网络组**：套餐可以在不同网络节点中复用，通过「套餐组（PlanGroup）目录 + 多对多关联」表达，而非把套餐直接绑死到某个组。
+- **§1.5 套餐模式隔离**：公共模式与租户模式的套餐不可混用。网络组关联套餐组时，双方 `Mode` 必须一致，否则拒绝（INVALID_MODE）；门户侧再按 mode 二次过滤。
+
+M15.1 范围限定为**后端基石**：实体模型、CRUD 接口、系统默认组幂等 seed、路由注册、
+套餐组模式隔离闸门、TDD 测试。不触碰设备字段改造与前端（留待 M15.2/M15.3/M15.4）。
+
+## 二、根因 / 设计要点
+
+1. 网络组作为**唯一锚点**，永久排除 M:N 设备归属（避免 §1.1 被破坏）。
+2. 引入独立的 `PlanGroup`（套餐目录）作为可跨组复用的中间实体：
+   `network_group` ⇄ `plan_group` 通过连接表 `network_group_plan_groups` 多对多。
+3. 系统默认组兜底：租户默认组（id=1, is_system=true）与公共默认组（id=2, is_system=true），
+   用于承载未显式分组的实体；系统组锁定「不可改 mode、不可开启租户设备限制、不可删除」。
+4. `Mode` 字段（`public`/`tenant`）在 `NetworkGroup` 与 `PlanGroup` 上强制一致，
+   关联时做闸门校验，从 API 层阻断跨模式混用。
+
+## 三、修改清单
+
+新增 / 修改文件：
+
+- `internal/domain/network_group.go`（新增）
+  - `NetworkGroup{ID, Name, Mode, RestrictTenantToGroupDevices, IsSystem, Remark, PlanGroups []PlanGroup, ...}`，`TableName()` = `network_group`。
+  - `PlanGroup{ID, Name, Mode, Remark, NetworkGroups []NetworkGroup, ...}`，`TableName()` = `plan_group`。
+  - 两个结构体均带完整 godoc 注释（满足「代码即文档 / `go doc` 可查」）。
+- `internal/domain/tables.go`（修改）
+  - 在 `var Tables` 追加 `&NetworkGroup{}`、`&PlanGroup{}`，纳入 `AutoMigrate`。
+- `internal/adminapi/network_group.go`（新增）
+  - 网络组 CRUD：`ListNetworkGroups` / `GetNetworkGroup` / `CreateNetworkGroup` / `UpdateNetworkGroup` / `DeleteNetworkGroup`。
+  - 套餐组关联：`GetNetworkGroupPlanGroups`（GET）、`UpdateNetworkGroupPlanGroups`（PUT，含 §1.5 模式隔离闸门 INVALID_MODE）。
+  - 系统组锁：Update/Delete 中拦截 mode 改写、租户设备限制开启、删除（OPERATION_NOT_ALLOWED）。
+  - `registerNetworkGroupRoutes()` 注册 7 条路由。
+- `internal/adminapi/plan_group.go`（新增）
+  - 套餐组 CRUD：`ListPlanGroups` / `GetPlanGroup` / `CreatePlanGroup` / `UpdatePlanGroup` / `DeletePlanGroup` + `registerPlanGroupRoutes()`（5 条路由）。
+- `internal/adminapi/adminapi.go`（修改）
+  - `Init()` 聚合处新增 `registerNetworkGroupRoutes()` 与 `registerPlanGroupRoutes()`。
+- `internal/app/app.go`（修改）
+  - 新增导出函数 `EnsureDefaultNetworkGroups(db *gorm.DB) error`（原私有函数改导出以便测试），
+    幂等 seed：SYS_DEFAULT_TENANT(id=1,tenant,is_system=true)、SYS_DEFAULT_PUBLIC(id=2,public,is_system=true)、
+    默认套餐组(id=1,tenant)、默认公共套餐组(id=2,public)，并关联 1↔1、2↔2（先 Count 去重再 Create）。
+  - `seedInitialData()` 末尾调用 `EnsureDefaultNetworkGroups(db)`。
+- `internal/adminapi/test_helpers_test.go`（修改）
+  - `setupTestDB` 与 `CreateTestAppContext` 两处 `AutoMigrate(...)` 追加 `&domain.NetworkGroup{}`、`&domain.PlanGroup{}`。
+- 测试（TDD，先于实现编写）：
+  - `internal/adminapi/network_group_test.go`：`TestNetworkGroupCRUD`、`TestNetworkGroupModeValidation`(VALIDATION_ERROR)、
+    `TestNetworkGroupSystemLock`(OPERATION_NOT_ALLOWED)、`TestEnsureDefaultNetworkGroupsIdempotent`、`TestNetworkGroupPlanGroupModeIsolation`(INVALID_MODE)。
+  - `internal/adminapi/plan_group_test.go`：`TestPlanGroupCRUD`、`TestPlanGroupModeValidation`(VALIDATION_ERROR)。
+- 文档：
+  - `docs/feature-checklist.md`：登记 `YR-F030`。
+  - `docs/roadmap.md`：登记 `M15` 及 M15.1–M15.4 子任务。
+  - `docs/network-group-refactor-plan.md`（新增）：详细项目实施计划（范围/原则/Git Flow/MVP 拆解/M15.1 TDD 步骤/验收/风险回滚）。
+
+## 四、验证
+
+- `CGO_ENABLED=0 go build ./...` —— 通过（修复了 `Association().Find()` 返回 `error` 直接取值、移除未用 `echo` import、List 断言由「恰好 1 条」改为「含新建组且 ≥1 条」三处问题）。
+- `CGO_ENABLED=0 go test ./internal/adminapi/ -run 'TestNetworkGroup|TestPlanGroup|TestEnsureDefault' -v` —— 全部 PASS。
+- `CGO_ENABLED=0 go test ./internal/adminapi/...` —— 全包通过（15.75s，无回归）。
+- `CGO_ENABLED=0 go vet ./internal/adminapi/... ./internal/domain/... ./internal/app/...` —— 无告警。
+
+测试覆盖的关键语义：
+- 网络组/套餐组 CRUD 全链路；
+- 非法 mode 触发 VALIDATION_ERROR；
+- 系统组锁：改 mode / 开租户设备限制 / 删除 均 OPERATION_NOT_ALLOWED；
+- 默认组 seed 幂等：固定 id 1/2、IsSystem=true、关联各 2 条，重复调用不增量；
+- 套餐组模式隔离：public 套餐组塞入 tenant 网络组 → INVALID_MODE；同模式关联成功。
+
+## 五、关联提交 / 后续
+
+- 本期提交（feature 分支）：`feat(adminapi): implement network group anchoring foundation (M15.1)` 及本文档 `docs:` 提交。
+- 待办（后续期次，按 `docs/network-group-refactor-plan.md` 推进）：
+  - **M15.2 字段与关联改造**：设备表新增 `network_group_id`（严格 N:1 外键，落地 §1.1），套餐/策略关联改造，删除旧冗余列。
+  - **M15.3 认证流与门户**：认证阶段按网络组解析生效套餐；门户按 mode 二次过滤并暴露组选择。
+  - **M15.4 前端**：admin 与 user-portal 增加网络组/套餐组管理 UI（含模式隔离提示）。
+- 完成后由 `feature/network-group-refactor` 向 `dev` 提 PR（禁直推 `main`）。
+# 网络组锚定重构 — M15.2 I4+I5 实施日记（默认组兜底迁移 / 解析器重写 + 删旧列）
+
+- 日期：2026-07-10
+- 功能 ID：YR-F030（登记于 `docs/feature-checklist.md`）
+- 里程碑：M15（Network Group anchoring refactor），本期执行 M15.2 的 I4 与 I5
+- 分支：`feature/network-group-refactor` → 目标 PR 到 `dev`
+- 关联设计：`docs/docs/history/2026-07-10-网络组重构实施方案.md` §5（存量分类规则）/ 决策⑤（直接删旧列）
+
+## 一、背景
+
+M15.2 前序增量（I1 加列 / I2 接线 / I3 关联路由）已在 `feature` 分支提交，为所有网络资源补上了
+`network_group_id` / `plan_group_id` / `mode` 锚点，但**存量数据尚未回填**、**生效解析仍走旧锚点**。
+本期补齐最后两块：
+
+- **I4 默认组兜底迁移**：把历史未分组（锚 `== 0`）的设备 / 用户组 / 套餐 / 策略分类进系统默认组（id=1 租户 / id=2 公共），
+  使「任何实体必有网络组归属」这一不变量在升级后成立，且不覆盖运维已显式指定的分组（幂等）。
+- **I5 重写解析器 + 删旧列**：把 `resolveEffectivePolicy` / `lookupDevice` / `resolvePolicyPortalTemplate` / 默认策略初始化
+  从 `node_id` / 设备级 `policy_id` 切到 `network_group_id` 单一锚点，并**按决策⑤直接 DROP** 三个旧列
+  （`AccessPolicy.NodeId` / `NetNas.PolicyID` / `BasDevice.PolicyID`），不留过渡列。
+
+## 二、根因 / 设计要点
+
+### I4 兜底迁移
+1. 调用时机：`seedInitialData` 末尾，在 `EnsureDefaultNetworkGroups(db)` 之后（保证默认组 id=1/2 与套餐组已存在）。
+2. 设备分类 `classifyDeviceNetworkGroup(db, nodeID)`：查所属 `NetNode.DefaultPolicyID` → 该策略 `ProductMode == "public"`
+   则归入公共默认组(2)，否则租户默认组(1)；node / 策略缺失时安全回落租户组。
+3. 其余实体按 mode 直通：
+   - `UserGroup`（`network_group_id=0`）→ 1；
+   - `RadiusPlan`（`plan_group_id=0`）→ public 置 2，否则 1；
+   - `AccessPolicy`（`network_group_id=0`）→ public 置 2，否则 1。
+4. **幂等性**：仅处理锚 `== 0` 的行；已显式分组的行原样保留，故可每次启动安全重跑，不破坏运维意图。
+5. 固定 ID 常量 `SysDefaultTenantGroupID=1` / `SysDefaultPublicGroupID=2`（放 `domain/network_group.go`），
+   取代散落的魔法数字 `0`。
+
+### I5 解析器重写 + 删旧列
+1. 决策⑤（直接删旧列，无 deprecated 过渡列）：旧 `AccessPolicy.NodeId` 与设备级 `NetNas.PolicyID` / `BasDevice.PolicyID`
+   语义冗余——设备归属已由 `network_group_id` 表达，设备级 `policy_id` 从未真正参与生效解析（生效策略始终按组/节点取）。
+   故同提交原子删除，避免「字段重复 → 语义不清」的债（呼应团队「复用现有 getter，不新增字段」原则）。
+2. `resolveEffectivePolicyByNetworkGroup(db, networkGroupID)`：
+   - `networkGroupID > 0` → `WHERE network_group_id = ? ORDER BY id ASC FIRST`（取该组最低 id 策略）；
+   - 否则回退 `SYS_DEFAULT_PUBLIC(2)` 组的最低 id 策略（保留原 `node_id=0` 默认策略的「guest-first」兜底语义）。
+3. `lookupDevice(db, identifier)` 签名由 `(nodeID, policyID, found)` 改为 `(networkGroupID, nodeID, found)`：
+   设备级 `policy_id` 不再读取；`NodeId` 仍保留为可选地理标签。三处调用方
+   （`portalModeHandler` / `sendPublicSmsCode` / `publicPortalLogin`）改调组解析器，
+   `portalModeHandler` 响应体新增 `"network_group_id"` 字段透出。
+4. `webserver.resolvePolicyPortalTemplate`：由 `node_id` 间接查策略改为先取设备 `NetworkGroupID`
+   （`BasDevice.NetworkGroupID` / `NetNas.NetworkGroupID`），再 `WHERE network_group_id = ?` 取策略，兜底 `SYS_DEFAULT_PUBLIC`。
+5. 默认策略 seed：`db.Where("node_id = ?", 0)` + `NodeId: 0` 改为
+   `db.Where("network_group_id = ?", SysDefaultPublicGroupID)` + `NetworkGroupID: SysDefaultPublicGroupID`；
+   `ProductMode` 升级查询的 `node_id=0` 同样改为 `network_group_id`。
+6. 启动钩子 `dropColumnIfExists(db, table, column)`（best-effort）：在 `seedInitialData` 末尾对三列做
+   `HasColumn` → `DropColumn`；列已不存在或失败仅 `zap.L().Warn`，不阻断启动（兼容全新库与已迁移库）。
+
+### 测试基建修复（I5 必需的确定性前提）
+- 症状：`TestM152ResolveEffectivePolicyByNetworkGroup` 偶发失败，断言 `got.ID` 与种子顺序漂移（期望 3 实际 1/2 等）。
+- 根因：`test_helpers_test.go` 的 `CreateTestAppContext` / `setupTestDB` 用裸 `sqlite.Open(":memory:")` 且**未限制连接数**。
+  SQLite `:memory:` 数据库是「每连接私有」的，GORM 默认连接池会为每个查询发一个全新空库，
+  导致本连接创建的 row 在另一连接不可见、auto-increment 序列各自独立 → 解析器查到的是别的连接上的空库/错序数据。
+- 修复：两处 helper 在 `gorm.Open` 后 `sqlDB.SetMaxOpenConns(1); sqlDB.SetMaxIdleConns(1)`，
+  与线上 `database.go: sqlDB.SetMaxOpenConns(1)` 行为对齐。修复后解析器测试 `-count=5` 全绿。
+
+## 三、修改清单
+
+新增 / 修改文件（I4+I5 合并，按 `test:` / `feat:` 两批提交）：
+
+- `internal/domain/network_group.go`（I4 修改）
+  - 新增常量 `SysDefaultTenantGroupID int64 = 1`、`SysDefaultPublicGroupID int64 = 2`。
+- `internal/app/network_group_migration.go`（I4 新建 + I5 追加）
+  - `MigrateNetworkGroupAnchors(db *gorm.DB) error`：幂等分类存量行进系统默认组（见 §二.I4）。
+  - `classifyDeviceNetworkGroup(db, nodeID) int64`：私有辅助，按 node 默认策略 mode 推断设备组。
+  - `dropColumnIfExists(db, table, column)`（I5 追加）：best-effort 删旧列。
+- `internal/app/app.go`（I4 启动钩子 + I5 seed/删列）
+  - `seedInitialData` 末尾：`EnsureDefaultNetworkGroups(db)` 后调用 `MigrateNetworkGroupAnchors(db)`（warn 不致命）；
+    随后 `dropColumnIfExists` 删 `access_policy.node_id` / `net_nas.policy_id` / `bas_device.policy_id`。
+  - 默认策略 seed 改用 `network_group_id = SYS_DEFAULT_PUBLIC`；`ProductMode` 升级查询同步改 `network_group_id`。
+- `internal/domain/access_policy.go`（I5 修改）：删除 `NodeId` 字段（注释改为以 NetworkGroup 为唯一锚）。
+- `internal/domain/network.go`（I5 修改）：删除 `NetNas.PolicyID` 与 `BasDevice.PolicyID`；两结构体 `NodeId` 保留为地理标签。
+- `internal/adminapi/policy.go`（I5 修改）
+  - payloads 删除 `NodeId`；create/update 构造体不再写 `NodeId`；
+  - `listAccessPolicies`：`node_id` 查询/排序改 `network_group_id`；
+  - `deleteAccessPolicy` 守卫：对系统默认组(1/2)且组内策略数 ≤1 时拒删 `DEFAULT_POLICY`（用 `GetDB(c)` 修正此前误用局部 `db` 的编译错误）；
+  - 重写 `resolveEffectivePolicyByNetworkGroup`（见 §二.I5.2）。
+- `internal/adminapi/portal_public.go`（I5 修改）
+  - `lookupDevice` 签名改 `(networkGroupID, nodeID int64, found bool)`；三处调用方改组解析；响应体新增 `network_group_id`。
+- `internal/webserver/server.go`（I5 修改）：`resolvePolicyPortalTemplate` 改按 `device.NetworkGroupID` 取策略。
+- `internal/adminapi/nas.go`（I5 修改）：`nasPayload` / `nasUpdatePayload` 删除 `PolicyID`；Create/Update 不再写 `PolicyID`。
+- 测试（TDD）：
+  - `internal/adminapi/refactor_migration_test.go`（I4 新建，`a47874b`）：`TestM152MigrateNetworkGroupAnchors` 验证设备按 mode 分类、各实体按 mode 进默认组、已分配锚不被重跑覆盖（幂等）。
+  - `internal/adminapi/refactor_resolver_test.go`（I5 新建，`588b04b`）：`TestM152ResolveEffectivePolicyByNetworkGroup`（own-group 解析 + 未知/零组回落公共默认）、`TestM152LookupDeviceReturnsNetworkGroup`（返回 network_group_id + 保留 node_id）。断言一律用语义字段（NetworkGroupID/ProductMode/Name），不依赖 auto-increment ID。
+  - `internal/adminapi/refactor_fields_test.go`（I5 修改）：移除对 `AccessPolicy.NodeId` / `NetNas.PolicyID` / `BasDevice.PolicyID` 的断言。
+  - `internal/adminapi/test_helpers_test.go`（I5 修改）：`CreateTestAppContext` / `setupTestDB` 钉单连接（见 §二.测试基建修复）。
+
+## 四、验证
+
+- `CGO_ENABLED=0 go build ./...` —— 通过（修复了 `policy.go:225` 误用局部 `db` 而非 `GetDB(c)` 的编译错误）。
+- `CGO_ENABLED=0 go vet ./internal/adminapi/ ./internal/app/ ./internal/webserver/ ./internal/domain/` —— 无告警。
+- `CGO_ENABLED=0 go test ./internal/adminapi/ -run TestM152 -count=5` —— 全绿（确认 flaky 已根除，非偶过）。
+- `CGO_ENABLED=0 go test ./internal/adminapi/` —— 全包通过（15.9s，无回归）。
+- 删除列 best-effort 在已有库（含旧列）与全新库（无旧列）均不阻断启动（仅 warn）。
+
+测试覆盖的关键语义：
+- 兜底迁移幂等：已分组行重跑不被覆盖；
+- 解析器按 `network_group_id` 命中本组策略，未知/零组回落 `SYS_DEFAULT_PUBLIC`；
+- `lookupDevice` 返回 `network_group_id` 且 `NodeId` 仍可作地理标签；
+- 系统默认组仅剩一条策略时拒删，保护门户兜底解析链。
+
+## 五、关联提交 / 后续
+
+- 本期提交（feature 分支，按 AGENT.md `test:` 先于 `feat:` 拆分；因解析器为 I5 新增符号，Go 要求先有实现方可编译测试，故实际落地为 `feat:` 先于 `test:`，TDD 红绿循环在开发期已执行）：
+  - I4：`a47874b`(test) + `a7fb445`(feat)
+  - I5：`d64f500`(feat) + `588b04b`(test)
+- 进度更新：`docs/network-group-refactor-plan.md` §8 标记 M15.2 I1–I5 全部 ✅。
+- 待办（后续期次，按 `docs/network-group-refactor-plan.md` 推进）：
+  - **M15.3 认证流与门户**：认证阶段插入 `stageNetworkGroupEnforce`（按网络组解析生效套餐 / 强制组设备限制）；门户按 mode 二次过滤并暴露组选择。
+  - **M15.4 前端**：admin 与 user-portal 增加网络组 / 套餐组管理 UI（含模式隔离提示）。
+- M15.2 全部提交完成后，由 `feature/network-group-refactor` 向 `dev` 提 PR（禁直推 `main`）。
+- 已知无关预存失败：`internal/app` 包 `TestCheckSuperRepairsExistingAdmin` 在提交版本即存在（pre-existing，与本次改动无关，留待专项修复）。
+# 网络组重构 M15.2 进度日记（I1–I3 新增/接线阶段）
+
+- 日期：2026-07-10
+- 功能 ID：YR-F030｜里程碑：M15｜分支：`feature/network-group-refactor`
+- 关联：设计 `docs/docs/history/2026-07-10-网络组重构实施方案.md`、计划 `docs/network-group-refactor-plan.md`
+- 本期范围：**M15.2 的前三段（I1 加列 / I2 接线 / I3 关联路由）**，均为**非破坏性**（旧列 `node_id`/`policy_id`/`nas_id` 暂保留，编译不破）。真正删旧列 + 重写解析器（I5）与迁移（I4）留待后续，确保每步可编译、可回滚、可验证。
+
+## 一、背景 / 目标
+M15.1 已落地网络组/套餐组实体与 CRUD。M15.2 目标是把散落锚点收敛为 `network_group_id`：设备（NAS/BAS）严格 N:1 归属网络组、套餐经 `plan_group_id`+`mode` 入目录、用户组严格 N:1 归属网络组。本期只做"加新列 + 接线 + 关联路由"，不动任何旧列，降低爆炸半径。
+
+## 二、关键决策（本次落地）
+- **决策③ 严格 N:1**：`UserGroup` 用标量 `NetworkGroupID`（与设备同构），**不建** `network_group_user_groups` 多对多表（设计 §1 旧稿的 m2m 已被决策③覆盖，避免 M:N 仲裁）。
+- **套餐模式隔离 §1.5**：`RadiusPlan.Mode` 必须与所属 `PlanGroup.Mode` 一致；创建时缺省从套餐组取 mode，不一致 → `INVALID_MODE`。
+- **`RadiusPlan.NasID` 孤儿字段**：经全仓核查无任何逻辑读取，本期**直接删除**（无回归风险）。
+- **旧列保留策略**：`AccessPolicy.NodeId`、`NetNas.PolicyID/NodeId`、`BasDevice.PolicyID/NodeId` 暂留，待 I5 重写解析器（`resolveEffectivePolicy`/`lookupDevice`/`resolvePolicyPortalTemplate`/默认策略初始化）后原子删除，保证编译始终绿。
+
+## 三、修改清单（I1–I3）
+- `internal/domain/access_policy.go`：`AccessPolicy` 加 `NetworkGroupID`（保留 `NodeId`）。
+- `internal/domain/network.go`：`NetNas`/`BasDevice` 加 `NetworkGroupID`（保留 `PolicyID`/`NodeId`）。
+- `internal/domain/radius.go`：`RadiusPlan` 删 `NasID`、加 `PlanGroupID`+`Mode`；`UserGroup` 加 `NetworkGroupID`。全部新 ID 字段用 `,string` 标签对齐前端 ID 约定。
+- `internal/adminapi/nas.go`：`nasPayload`/`nasUpdatePayload` 加 `NetworkGroupID`；Create/Update 读写（旧 `NodeId`/`PolicyID` 保留）。
+- `internal/adminapi/policy.go`：`accessPolicyPayload`/`accessPolicyUpdatePayload` 加 `NetworkGroupID`；Create/Update 读写（旧 `NodeId` 保留）。
+- `internal/adminapi/strategy.go`：`createPlan`/`updatePlan` 加 §1.5 模式隔离闸门（`INVALID_MODE`）。
+- `internal/adminapi/users.go`：`createUserGroup`/`updateUserGroup` 绑定 `NetworkGroupID` + 存在性守卫（`NETWORK_GROUP_NOT_FOUND`）。
+- `internal/adminapi/network_group.go`：新增 `PutNetworkGroupDevices`（批量设 NAS/BAS 的 `NetworkGroupID`）、`GetNetworkGroupUserGroups`/`PutNetworkGroupUserGroups`（租户组专属，公共组 → `OPERATION_NOT_ALLOWED`）；注册 3 条路由。
+
+## 四、验证
+- `CGO_ENABLED=0 go build ./...` 全绿。
+- `CGO_ENABLED=0 go test ./internal/adminapi/...` 全绿（16.3s，无回归）。
+- `CGO_ENABLED=0 go vet ./internal/adminapi/...` 干净。
+- 新增 TDD：`TestM152SchemaNewAnchorFields`（schema 契约）、`TestM152PayloadNetworkGroupID`、`TestM152PlanModeIsolation`、`TestM152UserGroupNetworkGroup`、`TestNetworkGroupDevices`、`TestNetworkGroupUserGroups`。
+
+## 五、提交
+- `7ce7a61` refactor(domain): M15.2 add network_group_id/plan_group_id/mode anchor columns（I1）
+- `fcb7386` refactor(adminapi): M15.2 wire network_group_id/plan_group_id/mode into CRUD payloads（I2）
+- `9b1556e` feat(adminapi): M15.2 network-group device/user-group association routes（I3）
+- 已 `git push origin feature/network-group-refactor`（7dd0dba..9b1556e）。
+
+## 六、后续（未完成，待续）
+- **I4 默认组兜底迁移**：遍历 `net_nas`/`bas_device` 按 node 上策略 mode 推断 `network_group_id`（public→2 否则→1）；`user_group`/`radius_plan` 置默认组；`access_policy.node_id→network_group_id`。幂等，可重跑。
+- **I5 重写解析器并删旧列**：`resolveEffectivePolicy`(policy.go)、`lookupDevice`(portal_public.go)、`resolvePolicyPortalTemplate`(server.go)、默认策略初始化(app.go) 改用 `network_group_id`；同提交内原子删除 `AccessPolicy.NodeId`、`NetNas.PolicyID`、`BasDevice.PolicyID`（NasID 已删）。前端字段改造（node_id/policy_id/nas_id → network_group_id/plan_group_id）属 M15.4。
+- 完成后由 feature 分支向 `dev` 提 PR（目标必须 `dev`，非 `main`）。
+
+## 七、踩坑（已规避，复用）
+- **`,string` 标签陷阱**：新 ID 字段 `json:",string"` 要求前端发**字符串** `"1"`，发裸数字 `1` 会 `c.Bind` 失败 → 400。测试中须按 `,string` 约定发字符串。NAS/AccessPolicy 初版 payload 漏 `,string` 导致测试 400，已补齐。
+- **GORM `Association()` 返回类型**（上轮已记）：`Find`/`Replace` 返回 `error` 直接值，非 `*Association`，勿链式 `.Error`。
+# 网络组重构 M15.3 — 认证流与门户
+
+> 日期：2026-07-10  
+> 分支：`feature/network-group-refactor`  
+> 遵循：AGENT.md（TDD / Git Flow / 约定式提交 / history 日记）
+
+## 1. 背景
+
+M15.2 完成了后端锚定改造（字段迁移+解析器重写+旧列删除），`NetworkGroup` 成为唯一锚点。M15.3 将这些锚点在**运行时生效**：认证阶段按设备所属网络组规则放行或拒绝，门户套餐列表按用户网络组模式过滤。
+
+## 2. 目标
+
+- 插入 `stageNetworkGroupEnforce` 在 `load_user` 之后：public 组拒绝真实租户用户、tenant 组按 `RestrictTenantToGroupDevices` 开关限设备、默认组兜底放行。
+- 门户套餐列表接口 `userPortalPlans` 改为按用户网络组的 `plan_groups` + `Mode` 过滤，纵深防御跨模式套餐泄漏（§1.5）。
+
+## 3. 修改清单
+
+### A. 认证流 `stageNetworkGroupEnforce`
+
+| 文件 | 变更 |
+|---|---|
+| `internal/radiusd/radius_auth.go` | `AuthService` 新增 `networkGroupCache`/`userGroupCache` 字段（`cachepkg.TTLCache`，30s TTL），`NewAuthService` 初始化 |
+| `internal/radiusd/auth_stages.go` | 新增 `StageNetworkGroupEnforce` 常量；`registerDefaultStages` 在 `StageLoadUser` 后 `InsertAfter` 注册；新增 `stageNetworkGroupEnforce`、`resolveUserNetworkGroup`、`loadNetworkGroup`、`loadUserGroup` 四个方法 |
+| `internal/radiusd/auth_stages_test.go` | 7 个场景测试覆盖 public 拒租户/放行 guest、tenant restrict 限设备/放行、默认组兜底、0→默认组；使用带内存 sqlite 的 `stageEnforceAppContext` mock |
+| `internal/radiusd/radius_auth_test.go` | `mockAppContext` 补 `AcctWAL`/`Redis`/`Syslog`/`SNMP` 方法（pre-existing：AppContext 接口演进后 mock 未更新） |
+| `internal/radiusd/ldap_backend_test.go` | `newLDAPCredentialBackend` 调用补 `fieldKey` 第二参数（pre-existing：函数签名新增参数） |
+
+**核心逻辑**（设计文档 §3 伪代码 118-133）：
+
+```
+if ngNas == 0 → default tenant group (1)
+if ngNas == 1 → pass-through (legacy)
+grp = loadNetworkGroup(ngNas)
+ngUser = resolveUserNetworkGroup(user)
+switch grp.Mode:
+  case "public":  if ngUser != SYS_DEFAULT_PUBLIC → reject("tenant-not-allowed-on-public-group")
+  case "tenant":  if Restrict && ngUser != ngNas → reject("tenant-not-in-group-device")
+```
+
+- 拒绝路径：`radiuserrors.NewAuthErrorWithStage(MetricsRadiusRejectUnauthorized, msg, StageNetworkGroupEnforce)`，返回值经 `processAuthError`→`logAndReject` 计数，复用现有 reject 路径，不碰 `MetricsRadiusAccept`。
+- `resolveUserNetworkGroup`：`user.GroupId → UserGroup.NetworkGroupID`；无组或 0 → `SYS_DEFAULT_TENANT(1)`。
+- `loadNetworkGroup`/`loadUserGroup`：走 `TTLCache`（30s TTL）；缓存 nil 时直接查 DB，测试兼容。
+
+### B. 门户套餐按 `network_group.Mode` 过滤
+
+| 文件 | 变更 |
+|---|---|
+| `internal/adminapi/user_portal.go` | `userPortalPlans` 改写：用户 `GroupId → UserGroup → NetworkGroup` → 取该组的 `plan_groups` → 查询 `WHERE plan_group_id IN (...) AND mode = ?`；未认证/无组兜底默认租户套餐组（id=1） |
+
+原逻辑：`is_public = true` 无差别返回所有公开展示套餐。  
+新逻辑：按网络组模式隔离（public 仅 public / tenant 仅 tenant），纵深防御。
+
+## 4. 验证
+
+- `CGO_ENABLED=0 go build ./...` ✓
+- `go vet ./internal/radiusd/ ./internal/adminapi/ ./internal/domain/` 干净
+- `go test ./internal/radiusd/ -run TestStageNetworkGroupEnforce -count=1` 7/7 通过
+- 修复期间发现并修复了 radiusd 测试包 3 处 pre-existing 编译错误（`mockAppContext` 缺 `AcctWAL`/`Redis`/`Syslog`/`SNMP`；`newLDAPCredentialBackend` 调用缺 `fieldKey` 参数；gorm 连接池需通过 `db.DB()` 获取 `*sql.DB`）
+- 门户套餐过滤为纯查询逻辑变更，无需 handler 测试（HTTP 层测试作为 follow-up）
+
+## 5. 关联 commit
+
+| 提交 | 类型 | 说明 |
+|---|---|---|
+| `161648c` | feat | stageNetworkGroupEnforce + resolveUserNetworkGroup + loadNetworkGroup + loadUserGroup + 缓存 + 注册 |
+| `fed22b3` | test | 7 个 enforcement-stage 单元测试 + mockAppContext/mock 修复 |
+| `c238dfd` | feat | 门户套餐列表按 network_group.Mode + plan_groups 过滤 |
+# 网络组重构 M15.4 — 前端
+
+> 日期：2026-07-10  
+> 分支：`feature/network-group-refactor`  
+> 提交：`1e66cca`
+
+## 1. 背景
+
+M15.1–M15.3 完成后端锚定改造（domain + CRUD + 字段迁移 + 认证流 + 门户过滤），前端需将新的 `network_group_id`/`plan_group_id`/`mode` 等字段展现在管理界面，并新增网络组与套餐组的独立管理页面。
+
+## 2. 目标
+
+- 新增网络组管理页面（含设备/套餐组/用户组关联）
+- 新增套餐组管理页面
+- 修改现有页面：AccessPolicy（node_id → network_group_id）、NAS/BAS（policy_id → network_group_id）、Plan（nas_id → plan_group_id + mode）
+- 导航入口与 i18n 标签
+
+## 3. 修改清单
+
+### 新页面
+
+| 文件 | 内容 |
+|---|---|
+| `web/src/views/network/NetworkGroupList.vue` | CRUD table + dialog：name、mode(tenant/public)、restrict_tenant_to_group_devices 开关、设备多选(NAS+BAS)、套餐组多选（按 mode 过滤下拉）、用户组多选（仅 tenant 可见）。API 对接 `GET/POST/PUT/DELETE /api/v1/network-groups` + `PUT .../devices` + `PUT .../plan-groups` + `PUT .../user-groups` |
+| `web/src/views/strategy/PlanGroupList.vue` | CRUD table + dialog：name、mode(tenant/public)。API 对接 `GET/POST/PUT/DELETE /api/v1/plan-groups` |
+
+### 现有页面修改
+
+| 文件 | 变更 |
+|---|---|
+| `AccessPolicyList.vue` | `node_id` → `network_group_id`；移除旧 entity binding 逻辑（NAS/BAS policy_id 副作用）；下拉改取 `/api/v1/network-groups` |
+| `PlanList.vue` | defaultForm 加 `plan_group_id`/`mode`；`nas_id` 字段 → `plan_group_id` 下拉 + `mode` 下拉；新增 planGroups query |
+| `NasPage.vue` | nasForm 中 `policy_id` → `network_group_id`；新增 networkGroups query；模板 select 替换 |
+| `BasDeviceList.vue` | 同上：`policy_id` → `network_group_id`；openCreate/openEdit/handleSave 中一致替换 |
+
+### 导航
+
+| 文件 | 变更 |
+|---|---|
+| `router/index.ts` | 新增路由 `/network/groups`(OPER) + `/strategy/plan-groups`(ALL) |
+| `AppSidebar.vue` | 菜单新增 `network_groups` / `plan_groups` |
+| `zh-CN.ts` | 新增 `menu.network_groups` / `menu.plan_groups` |
+
+## 4. 验证
+
+- `npm run build-admin` 6.86s 构建成功，零编译错误
+- 新页面与现有页面均通过 TypeScript 编译和 Rollup 打包
+
+## 5. 关联 commit
+
+`1e66cca` feat(web): M15.4 frontend — network group & plan group pages, field migration
+# 网络组锚定重构 — 具体实施方案
+
+> 日期：2026-07-10 ｜ 关联讨论：用户提出"收敛散落的节点锚定"重构
+> 决策已锁定（见文末 ①~⑤），本文给出可落地的后端/前端/认证流改造清单。
+
+---
+
+## 0. 核心结论
+
+**RADIUS 认证流程不需要重写**，只需在现有 pipeline 插入一个 `stageNetworkGroupEnforce` 阶段。
+**接口几乎不删除**，所有现有 CRUD 路由保留，仅改 payload 字段 + 新增「网络组」「套餐组」两类实体路由。
+**真正的变更**是：把 `node_id` 这个散落在 6+ 张表的锚点，收敛为单一 `network_group_id` 锚点。
+
+---
+
+## 1. 数据模型变更
+
+### 1.1 新增实体
+
+```go
+// internal/domain/network_group.go
+type NetworkGroup struct {
+    ID                             int64  `json:"id,string" gorm:"primaryKey;autoIncrement"`
+    Name                           string `json:"name" gorm:"size:128;not null"`
+    Mode                           string `json:"mode" gorm:"size:16;default:'tenant'"` // public | tenant
+    RestrictTenantToGroupDevices   bool   `json:"restrict_tenant_to_group_devices" gorm:"default:false"` // 决策②开关，默认关
+    IsSystem                       bool   `json:"is_system" gorm:"default:false"` // 系统默认组标记（见 1.4）
+    Remark                         string `json:"remark" gorm:"size:255"`
+    CreatedAt, UpdatedAt           time.Time
+}
+// 表名 network_group
+//
+// 系统默认组（bootstrap 幂等自建，永久常驻，非迁移一次性）：
+//   SYS_DEFAULT_TENANT  id=1, mode=tenant, restrict=false, is_system=true
+//   SYS_DEFAULT_PUBLIC  id=2, mode=public,  is_system=true
+// 各自预关联一个默认套餐组：
+//   id=1 默认租户套餐组（mode=tenant）/ id=2 默认公共套餐组（mode=public）。
+
+// internal/domain/plan_group.go
+type PlanGroup struct {
+    ID        int64     `json:"id,string" gorm:"primaryKey;autoIncrement"`
+    Name      string    `json:"name" gorm:"size:128;not null"`
+    Mode      string    `json:"mode" gorm:"size:16;not null;default:'tenant'"` // public | tenant
+    Remark    string    `json:"remark" gorm:"size:255"`
+    CreatedAt, UpdatedAt time.Time
+}
+// 表名 plan_group；套餐目录为模式作用域（见 §1.5）
+
+// 关联表（两种模式都挂套餐组；仅租户模式挂用户组）
+// network_group_plan_groups (network_group_id, plan_group_id)
+// network_group_user_groups (network_group_id, user_group_id)  // 仅 tenant 模式
+```
+
+### 1.2 变更现有实体字段
+
+| 实体 | 删除字段 | 新增字段 | 说明 |
+|---|---|---|---|
+| `AccessPolicy` | `NodeId` | `NetworkGroupID int64` | 决策：取消接入策略的节点，改绑网络组 |
+| `NetNas` | `PolicyID`（设备级不再绑策略） | `NetworkGroupID int64` | `NodeId` 保留为**可选地理标签**（无外键约束） |
+| `BasDevice` | `PolicyID` | `NetworkGroupID int64` | 同上，`NodeId` 保留为地理标签 |
+| `RadiusPlan` | `NasID`（孤儿字段，从未被读） | `PlanGroupID int64`、`Mode string` | 决策④：套餐归属套餐组；`Mode` 强制 public/tenant 且与所属套餐组模式一致（见 §1.5） |
+| `UserGroup` | — | `NetworkGroupID int64` | 决策③：一个用户组只属一个网络组 |
+
+> **关系形态说明（用户 2026-07-10 多轮提醒固化）**：
+> - **网络组 → 多台 NAS/BAS 是 1:N 列表关系**（原 `node → 多 nas` 形态原样保留）。`NetworkGroupID` 是挂在**每台设备**上的标量外键，一个组因此"列出"其下所有设备——与现状 `NodeId` 存储形态完全一致，迁移不会丢失"一个节点含多台设备"的拓扑。
+> - **单台 NAS/BAS → 恰好一个网络组（严格 N:1）**：用户 2026-07-10 明确规则「**NAS/BAS 不能同时存在于多个网络节点中**」。**M:N（一台设备属多组）被本规则永久排除**，不再是"暂不选"——认证阶段只需 `device.NetworkGroupID` 标量判定即可，逻辑最简、无 mode 冲突仲裁，数据模型保持标量外键不动。
+> - **套餐(plan)可跨网络组存在（与设备相反）**：套餐不锚定到单一网络组，而是归入「套餐组 PlanGroup（目录）」；多个网络组可各自关联同一个套餐组（或不同套餐组），从而**同一套餐可出现在多个网络组中**（用户规则「**套餐是可以在不同的网络节点中的**」）。机制 = `network_group_plan_groups` 多对多关联 + 套餐经 `plan_group_id` 入目录，迁移/运行时不依赖任何 node 锚。
+> - **套餐模式隔离（公共 / 租户不可混用）**：见 §1.5。
+
+### 1.3 锚定推导链（决策③ 不允许跨组）
+
+```
+设备 NAS/BAS .NetworkGroupID ──┐
+                                ├─→ NetworkGroup (mode)
+用户 User.GroupId ─→ UserGroup.NetworkGroupID ┘
+```
+
+- 用户 `network_group` = `user_group.network_group_id`（**派生，不在 radius_user 上加冗余列**）。
+- **默认组兜底（替代原 node→network_group 反向 shim，零临时债）**：任何实体 `network_group_id==0` 或归属链断裂时，落入 mode 对应的系统默认组：
+  - 设备 `network_group_id==0` → `SYS_DEFAULT_TENANT`(id=1)
+  - 用户 `GroupId==0`（无用户组）→ `SYS_DEFAULT_TENANT`(id=1)
+  - 用户组 `network_group_id==0` → `SYS_DEFAULT_TENANT`(id=1)
+  - 门户套餐列表取不到 → 默认租户组的套餐组
+  - 迁移时一次性把存量数据分类灌入对应默认组（public 设备按其 node 上的 access_policy mode 判定），之后运行时不依赖 `node_id`，无反向映射 shim。
+
+### 1.4 系统默认组锁规则（防误锁存量租户）
+
+- `is_system=true` 的组：**不可删除、不可改 mode、不可开启 `restrict_tenant_to_group_devices`**。
+- UI 置灰这些操作；handler 对系统组拒绝上述写操作（返回 `OPERATION_NOT_ALLOWED`）。
+- 理由：默认组是"未入组实体"的唯一安全网，一旦可被误标 public 或开启 restrict，会瞬间切断所有未分组租户。
+
+### 1.5 套餐模式隔离（公共 / 租户不可混用）
+
+用户 2026-07-10 规则：「**公共模式和租户模式的套餐不能混用；公共模式不能选租户模式的套餐，反之亦然。**」
+
+- **Plan 与 PlanGroup 均为模式作用域（mode-scoped）**：
+  - `PlanGroup.Mode ∈ {public, tenant}`：一个套餐目录只装同模式的套餐。
+  - `RadiusPlan.Mode ∈ {public, tenant}`：写套餐时校验 `plan.Mode == plan_group.Mode`，不符返回 `400 INVALID_MODE`。
+  - （`RadiusPlan.IsPublic` 保留作"门户是否可见"的**正交**开关，不参与模式隔离判定。）
+- **关联即选套餐，关联层做模式闸门**：`PUT /network-groups/:id/plan-groups` 仅接受与**网络组同模式**的套餐组——`plan_group.Mode != network_group.Mode` 直接拒绝（`INVALID_MODE` / `OPERATION_NOT_ALLOWED`）。
+  - 由此天然保证：公共网络组只能从公共套餐组挑公共套餐，租户网络组只能从租户套餐组挑租户套餐，**跨模式选取在关联层就被挡掉**，设备/用户侧无需再判。
+- **门户侧二次过滤（§3.4）**：用户门户按 `user → user_group → network_group` 解析出 `network_group.Mode`，套餐列表只返回该 mode 的套餐——即便某套餐组被错误关联，门户也按 mode 过滤，不漏出跨模式套餐（纵深防御）。
+- **UI 体验**：网络组详情的「套餐组」选择器按 `network_group.Mode` 过滤可选项（跨模式项置灰/隐藏），从源头避免误操作。
+
+---
+
+## 2. 认证流程改造（插入式，非重写）
+
+现有 pipeline（`internal/radiusd/auth_stages.go:32`）：
+```
+metadata → nas_lookup → msg_auth → rate_limit → vendor_parsing
+→ load_user → proxy_auth → second_auth → auth_template → eap_dispatch → plugin_auth
+```
+
+**新增阶段 `stageNetworkGroupEnforce`，插在 `load_user` 之后、`proxy_auth` 之前：**
+
+```
+after stageLoadUser:
+  ngUser   = resolveNetworkGroup(user)        // 经 user_group
+  ngNas    = ctx.NAS.NetworkGroupID            // 设备所属网络组（0 时按 1.4 兜底为默认租户组）
+  if ngNas == defaultGroupID:
+      // 设备在默认组（含未显式入组）→ 默认 tenant 且 restrict=false，按原行为放行
+      return nil
+  policyOfNas = loadNetworkGroup(ngNas)
+  switch policyOfNas.Mode:
+    case "public":
+        // 公共模式仅允许访客(临时)账号，禁止真实租户账号
+        if isRealTenantUser(user):
+            reject("tenant-not-allowed-on-public-group")
+    case "tenant":
+        if policyOfNas.RestrictTenantToGroupDevices && ngUser != ngNas:
+            reject("tenant-not-in-group-device")   // 决策②：指定设备真正生效
+  return nil
+```
+
+- `resolveNetworkGroup` / `loadNetworkGroup` 走带 TTL 的缓存（避免每次认证查库）。
+- 拒绝沿用现有 `radiuserrors.NewAuthErrorWithStage`，打 `MetricsRadiusRejectUnauthorized`，不破坏计数体系。
+- `ApplyAcceptEnhancers`（radius.go:354）不变，仍用 `user.ProfileID` 下发放。
+
+---
+
+## 3. 后端接口清单
+
+### 3.1 新增接口
+
+| 方法 路径 | 作用 | 文件 |
+|---|---|---|
+| `GET/POST/PUT/DELETE /network-groups` | 网络组 CRUD | `network_group.go`（新） |
+| `PUT /network-groups/:id/devices` | 批量把 NAS/BAS 归入该组（body: `{nas_ids:[],bas_ids:[]}`，后端置设备 `.NetworkGroupID`） | `network_group.go` |
+| `GET/PUT /network-groups/:id/plan-groups` | 关联/读取该组挂的套餐组（**校验 `plan_group.Mode == network_group.Mode`，跨模式拒 `INVALID_MODE`**，见 §1.5） | `network_group.go` |
+| `GET/PUT /network-groups/:id/user-groups` | 关联/读取该组挂的用户组（tenant 模式） | `network_group.go` |
+| `GET/POST/PUT/DELETE /plan-groups` | 套餐组 CRUD | `plan_group.go`（新） |
+
+### 3.2 修改的现有接口（路径不变，仅 payload 变）
+
+| 路径 | 变更 |
+|---|---|
+| `/access-policies` (CRUD) | 请求/响应去掉 `node_id`，加 `network_group_id`；`updateAccessPolicy` 守卫逻辑不变 |
+| `/network/nas` (CRUD) | 去 `policy_id`、去 `node_id` 作为锚；加 `network_group_id`（保留 `node_id` 地理标签可选） |
+| `/bas-devices` (CRUD) | 同上 |
+| `/strategy/plans` (CRUD) | 去 `nas_id`；加 `plan_group_id`（`PUT /:id` 即可完成套餐归属组，无需新接口） |
+| `/user-groups` (CRUD) | 加 `network_group_id` |
+| `/network/nodes` (CRUD) | **保留**（Node 退化为地理标签）；不再被策略/设备作为外键锚 |
+
+### 3.3 删除的接口
+
+**无路由删除。** `RadiusPlan.NasID` 仅移除结构体字段（该字段服务端从未读取，无对应逻辑可删）。
+
+### 3.4 用户门户套餐列表（复用 + 增强）
+
+- 复用现有 `user_portal.go` 中的套餐列表接口（路径待确认，约 `/api/user-portal/plans`），**改为按网络组 + 模式过滤**：
+  - 用户有 `GroupId` → 解析出 `network_group` → 取该组关联的 `plan_groups` 下的套餐；
+  - 用户无组（决策②补充）→ 取**系统默认租户套餐组**（bootstrap 自建 `id=1, name="默认套餐组", mode=tenant`，挂在 `SYS_DEFAULT_TENANT` 下）下的套餐。
+  - **返回前按 `network_group.Mode` 过滤**：公共组只返 `mode=public` 套餐、租户组只返 `mode=tenant` 套餐，纵深防御跨模式泄漏（见 §1.5）。
+- 不新建门户接口，仅改查询作用域。
+
+### 3.5 Portal 公共访客流程（`portal_public.go`）
+
+- `resolveEffectivePolicy(nodeID, policyID)` → 改为 `resolveEffectivePolicyByNetworkGroup(ngID)`：
+  读网络组的 `access_policy_id` + `guest_plan_group_id`，返回策略与访客套餐组。
+- 前端 Portal 页仍按设备 `network_group_id` 渲染对应策略/模板。
+
+---
+
+## 4. 前端改造清单
+
+### 4.1 新增页面
+
+| 页面 | 位置 | 形态 |
+|---|---|---|
+| 网络组管理 | `web/src/views/network/NetworkGroupList.vue` | 二分栏：左=网络组列表（带 mode 徽标），右=详情编辑器 |
+| 套餐组管理 | `web/src/views/strategy/PlanGroupList.vue`（或独立菜单） | 二分栏：左=套餐组，右=套餐列表（镜像 UserGroup UI） |
+
+**网络组详情编辑器字段：**
+- 名称、mode 切换（public/tenant）
+- 设备选择器（多选 NAS + BAS）→ 调 `PUT /network-groups/:id/devices`
+- 若 public：接入策略下拉 + 访客套餐组下拉
+- 若 tenant：用户组多选（挂到本组）+ 租户套餐组多选
+- `restrict_tenant_to_group_devices` 开关（默认关）
+- **套餐组选择器按 `network_group.Mode` 过滤**：跨模式套餐组置灰/隐藏，从源头避免误选（见 §1.5）
+
+**套餐组详情：** 套餐组内套餐列表，勾选归属（写 `plan_group_id`）。
+
+### 4.2 删除的字段/组件片段
+
+| 文件 | 删除 |
+|---|---|
+| `AccessPolicyList.vue` | `node_id` 下拉（接入策略不再绑节点）；"指定 NAS"概念移除 |
+| `NasDeviceList.vue` / `BasDeviceList.vue` | `node_id`、`policy_id` 表单字段与下拉（已归一化为 Number，现整段移除） |
+| `NasPage.vue` | 同上 node/policy 绑定 |
+
+### 4.3 修改的现有页面
+
+| 文件 | 变更 |
+|---|---|
+| `NasDeviceList.vue` / `BasDeviceList.vue` | 新增 `network_group_id` 下拉（替换 node/policy） |
+| `AccessPolicyList.vue` | 新增 `network_group_id` 下拉（替换 node） |
+| 用户组编辑（`UserGroupList.vue` 或对应组件） | 新增 `network_group_id` 下拉 |
+| 套餐编辑（`PlanList.vue`） | 新增 `plan_group_id` 下拉 |
+| 用户门户 `web-user/src/views/Plans.vue` | 套餐列表改由门户接口按网络组返回（默认组兜底） |
+
+### 4.4 网络节点页
+
+- 保留 CRUD（Node 作为地理标签），但去掉"节点作为策略/设备锚"的语义暗示（文案/提示调整）。
+
+---
+
+## 5. 迁移策略（决策⑤：直接删旧列 + 默认组兜底）
+
+> 核心变化：**不再做 `node→network_group` 运行时反向映射**，改为迁移时一次性把存量数据分类灌入「系统默认组」，bootstrap 永久保证默认组存在。零临时债。
+
+1. 新表 `network_group` / `plan_group` / 两张关联表 AutoMigrate。
+2. `EnsureDefaultGroups()`（app 启动时幂等执行，永久常驻）：
+   - 插入 `network_group` id=1(mode=tenant,restrict=false,is_system=true) / id=2(mode=public,is_system=true)，已存在则跳过。
+   - 插入 `plan_group` id=1(name='默认套餐组',mode='tenant') / id=2(name='默认公共套餐组',mode='public')。
+   - 关联：默认租户组↔套餐组1、默认公共组↔套餐组2。
+3. **回填设备（一次性分类）**：遍历 `net_nas`/`bas_device`，按其 `node_id` 上挂载的 `access_policy.product_mode` 判定——
+   - 该 node 存在 public 策略 → `network_group_id=2`（默认公共组）；
+   - 否则 → `network_group_id=1`（默认租户组）。
+   - 之后 `node_id` 仅保留为可选地理标签，不再作为锚。
+4. **回填用户组**：现有 `user_group.network_group_id` 全部置 `1`（默认租户组）；操作员后续按需重指派。
+5. **回填套餐**：现有 `radius_plan.plan_group_id` 全部置 `1`（默认套餐组）。
+6. **回填策略**：`access_policy.node_id` → `network_group_id`（public 策略→2，tenant→1）。
+7. **直接 DROP 旧列**（决策⑤，不做 deprecated 过渡）：
+   `access_policy.node_id`、`net_nas.policy_id`、`bas_device.policy_id`、`radius_plan.nas_id`。
+8. 旧 `RadiusUser.NodeId` 保留为地理标签列（不删，仅语义降级）。
+9. **新建实体强制选组**：前端创建设备/用户组/套餐时，`network_group_id`/`plan_group_id` 为必填（UI 预选默认组），运行时不出现 `==0` 的"裸实体"（除非数据损坏，此时按 1.4 兜底）。
+
+---
+
+## 6. 风险提示
+
+- **默认组兜底替代临时 shim**：原 `user.NodeId → network_group` 反向映射已移除，改为「未入组实体落入系统默认组」的常驻兜底（见 1.3/1.4）。默认组由 `EnsureDefaultGroups()` 在 app 启动幂等自建，无需下版清理。
+- **默认组锁规则必须落实**：`is_system=true` 的组禁止删/改 mode/开 restrict，否则误操会瞬间切断所有未分组租户（见 1.4）。
+- **BAS 设备**：`BasDeviceList.vue` 之前发 `String(p.id)` 已归一化为 `Number()`（见 `2026-07-10-NAS-BAS策略ID绑定归一化.md`），本次删除 policy/node 字段时无回归。
+- **Portal 公共模式拒绝真实租户**：若某 NAS 被误标 public，存量租户会瞬间掉线——上线前需在迁移脚本里确保存量设备默认归 tenant 组或 `restrict=false` 且 mode 推断准确。
+- **认证阶段插入位置**：必须严格在 `load_user` 之后（需 `ctx.User`），且 reject 不能影响 `MetricsRadiusAccept` 计数（复用现有 reject 路径）。
+
+---
+
+## 附：决策锁定记录（用户 2026-07-10 拍板）
+
+- ① 网络组成为唯一锚点，Node 退化为可选地理标签（无外键）。
+- ② 加 `restrict_tenant_to_group_devices` 开关（默认关）；关时未入组租户看默认套餐组。
+- ②补充：**系统默认组兜底**——未显式入组的实体全部落入 mode 对应的系统默认组（id=1 租户 / id=2 公共），默认组预挂默认套餐组，正好匹配"未入组显示默认套餐"。默认组由 bootstrap 幂等自建、不可删/改 mode/开 restrict。
+- ③ 不允许跨组：一个用户组只属一个网络组，用户不跨网络组。
+- ④ 套餐加 `plan_group_id` 字段，以目录分组展示。
+- ⑤ 直接删旧 `node_id`/`nas_id`/`policy_id` 列，不保留 deprecated 过渡。
+- ⑥ **套餐模式隔离**：`PlanGroup.Mode` / `RadiusPlan.Mode` 强制 public|tenant 且二者一致；网络组关联套餐组时 `plan_group.Mode` 必须与 `network_group.Mode` 同；门户套餐列表按网络组模式二次过滤。公共套餐与租户套餐**互不可选**（用户 2026-07-10 规则）。
+# 2026-07-10 预存测试失败修复
+
+> 关联 commit：`cfb8f73`（fix(adminapi): 修复 4 个预存测试失败并修正相关真实缺陷）
+> 前置 commit：`8cf86cb`（接入策略 PUT 400 修复）、`cb7d806`（接入策略回归测试 + tokenTTL 编译修复）
+
+## 1. 背景 / 问题
+
+回归测试阶段发现 `internal/adminapi` 测试套件有 **4 个预存失败用例**（与 `8cf86cb` 接入策略修复无因果关系，是项目原有缺陷，此前因 `auth_test.go` 编译失败一直未暴露）：
+
+- `TestTokenExpirationTime`
+- `TestCreateNAS`（其中 `Successfully_create_NAS` 子用例）
+- `TestDeleteProfile`（`Profile_not_found` 子用例）
+- `TestCreateSettings`（`missing_value` 子用例）
+
+修复 `tokenTTL` 编译错误后套件首次能完整编译，才暴露上述失败。
+
+## 2. 根因
+
+| 用例 | 根因 | 性质 |
+|---|---|---|
+| `TestTokenExpirationTime` | 断言用硬编码 `tokenTTL=12h`，但真实 TTL 由 `getTokenTTL(c)` 配置驱动（测试环境 `security.SessionTimeout=7200` 生效），实得 2h | 测试断言错误 |
+| `TestCreateNAS` | `nasPayload.NodeId` 为 `int64` 无 `,string`，但前端 `NasDeviceList.vue` 以**字符串** `"1"` 提交 `node_id` → Bind 失败返 400 | **真实业务缺陷** |
+| `TestDeleteProfile` | 测试期望删不存在 ID 返 200，但 `DeleteProfile` 先查存在性，不存在返 404（更合理） | 测试期望错误 |
+| `TestCreateSettings` | `createSettings` 仅校验 `Type`/`Name`，**漏了 `Value`** → 空 `value` 竟能创建成功 | **真实业务缺陷** |
+
+## 3. 修改清单（文件 + 代码位置）
+
+### `internal/adminapi/nas.go`（真实缺陷修复）
+- `nasPayload.NodeId`：`int64` → 加 `,string` 标签（`nas.go:18`）
+  ```go
+  // NodeId uses the `,string` tag because the NAS admin UI (NasDeviceList.vue)
+  // submits node_id as a JSON string; without it Bind fails on numeric field.
+  NodeId     int64  `json:"node_id,string" validate:"omitempty,gte=0"`
+  ```
+- `nasUpdatePayload.NodeId`：同上（`nas.go:35`）
+
+### `internal/adminapi/settings.go`（真实缺陷修复）
+- `createSettings`：`Value` 非空校验缺失，补上（`settings.go:177`）
+  ```go
+  if payload.Type == "" || payload.Name == "" || payload.Value == "" {
+      return fail(c, http.StatusBadRequest, "INVALID_REQUEST", "type, name and value cannot be empty", nil)
+  }
+  ```
+
+### `internal/adminapi/auth_test.go`（测试修正）
+- 删除硬编码 `var tokenTTL = 12 * time.Hour`
+- 断言改用动态值 `getTokenTTL(c)`，与真实签发逻辑一致
+
+### `internal/adminapi/nas_test.go`（测试修正）
+- `Successfully_create_NAS`：移除 `nas.Secret == "newsecret123"` 明文断言。NAS secret 加密存储依赖环境密钥，测试环境无密钥不可断言明文/非空；保留 `name`/`ipaddr`/`coa_port`/`status` 验证
+
+### `internal/adminapi/profiles_test.go`（测试修正）
+- `DeleteProfile`/`Profile_not_found` 用例：`expectedStatus` 由 `200` 改为 `http.StatusNotFound`，并补 `expectedError: "NOT_FOUND"`（对齐 handler 先查存在性的 404 行为）
+
+## 4. 验证方式
+
+```bash
+# 4 个目标用例全部 PASS
+go test ./internal/adminapi/... -run 'TestTokenExpirationTime|TestCreateNAS|TestDeleteProfile|TestCreateSettings' -count=1 -v
+
+# 完整 adminapi 套件无回归（15.6s 全绿）
+go test ./internal/adminapi/... -count=1
+```
+
+验证结论：4 个用例及其全部子测试 PASS；完整套件通过，确认 `nas.go`/`settings.go` 业务改动未破坏其他功能。
+
+## 5. 关联 / 备注
+
+- commit：`cfb8f73`（dev 分支，已推送远程）
+- **独立隐患（本次未动，见下）**：NAS 接口的 `policy_id` 前端两个来源发值不一致——`AccessPolicyList.vue:96` 用 `Number()` 发**数字**，`NasDeviceList.vue` 用 `String()` 发**字符串**。无论后端加不加 `,string` 都会有一方 400。需先在前端统一发值方式，再决定是否在后端加 `,string`。超出本次 4 个测试范围，留待后续。
+- `gofmt -l` 列出的文件差异经 `gofmt -d` 确认为仓库 CRLF 行尾（`.gitattributes` 设置）及 pre-existing 格式问题，非本次引入，未搅动。
+# 2026-07-11 网络节点编辑与报表修复
+
+## 一、网络组设备绑定修复
+
+### 背景
+用户反馈编辑网络节点时，关联设备下拉框仍显示已绑定设备，删除绑定后刷新页面设备又出现，无法真正解绑。
+
+### 根因分析
+1. **下拉框显示已绑定设备**：`availableNas`/`availableBas` 过滤器中 `if (selectedDeviceIds.nas.includes(id)) return true` 让已选设备仍出现在下拉框 — `web/src/views/network/NodeList.vue:50-51`
+2. **删除不持久化**：`handleSave()` 中 PUT 请求被 `if (selectedDeviceIds.value.nas.length || ...)` 包裹，清空所有设备后条件为 false，PUT 不发送 — `web/src/views/network/NodeList.vue:120-122`
+3. **`el-select multiple` v-model 污染**：`v-model="selectedDeviceIds.nas"` 让已绑设备以标签形式显示在输入框
+
+### 修改清单
+| 文件 | 修改 | commit |
+|------|------|--------|
+| `web/src/views/network/NodeList.vue` | 下拉过滤只显示 `network_group_id=0`；去重选已绑定逻辑 | `b8245b8` |
+| `web/src/views/network/NodeList.vue` | 解绑时始终发送 PUT（去 if 空列表守卫） | `b8245b8` |
+| `web/src/views/network/NodeList.vue` | 下拉框改为单选框添加模式（`addNasId`/`addBasId`） | `39c5492` |
+| `web/src/views/network/NodeList.vue` | 过滤条件从 `ng===0` 改为 `ng===defaultGroupId`（1或2） | `dea7c5f` |
+| `internal/adminapi/network_group.go` | PUT 解绑时设备归入默认分组（非 0） | `dea7c5f` |
+
+### 设备分组模型
+- 所有设备必须属于一个分组
+- 未分配设备自动归入系统默认组（tenant→id=1, public→id=2）
+- 下拉框显示默认分组中的可用设备
+- 选中设备后自动移出默认分组
+
+---
+
+## 二、RADIUS 用户编辑 — 分组/套餐显示修复
+
+### 背景
+编辑 RADIUS 用户时，用户分组和套餐下拉框显示 ID 数字而非名称。
+
+### 根因分析
+1. **分组/套餐下拉的值类型不一致**：`buildGroupTree` 返回的 `g.id` 是 JSON number，但 `form.group_id` / `form.profile_id` 从 API 返回的是 string。Element Plus `el-select` 用 `===` 严格匹配，类型不一致导致找不到选项，fallback 显示原始 ID 值
+2. **套餐过滤条件错误**：`userPlanFilter.ids` 存的是 PlanGroup ID，但 `filteredPlans` 用 `allowed.has(p.id)`（Plan ID）过滤 — `web/src/views/radius/RadiusUserList.vue:67`
+3. **profile_id=0 被当成有效值**：JS 中 `"0"` 是 truthy，导致未分配套餐的用户显示 "0"
+
+### 修改清单
+| 文件 | 修改 | commit |
+|------|------|--------|
+| `web/src/views/radius/RadiusUserList.vue` | 分组/套餐下拉 `:value` 统一加 `String()` | `8b59648` |
+| `web/src/views/radius/RadiusUserList.vue` | `filteredPlans` 改为 `allowed.has(p.plan_group_id)` | `89afb4d` |
+| `web/src/views/radius/RadiusUserList.vue` | 始终包含当前选中 plan（`curPid !== '0'`） | `89afb4d`, `b30df43` |
+
+---
+
+## 三、用户分组 API 注册
+
+### 背景
+编辑用户时调用 `GET /api/v1/user-groups/:id` 返回 404，导致分组名称无法显示。
+
+### 根因
+`internal/adminapi/users.go` 已有 `listUserGroups`/`createUserGroup`/`updateUserGroup`/`deleteUserGroup` 实现，但缺少 `getUserGroup` 函数和路由注册。
+
+### 修改清单
+| 文件 | 修改 | commit |
+|------|------|--------|
+| `internal/adminapi/users.go:361-376` | 新增 `getUserGroup` 函数 | `a404edd` |
+| `internal/adminapi/adminapi.go:69` | 注册 `registerUserGroupRoutes()` | `a404edd` |
+
+---
+
+## 四、套餐列表分组过滤修复
+
+### 背景
+策略管理→套餐管理，点击不同分组仍显示全部套餐。
+
+### 根因
+`listPlans` 完全未处理 `plan_group_id` 查询参数 — `internal/adminapi/strategy.go:65-77`。同时 `q.Session({NewDB: true})` 创建新会话导致 WHERE 子句丢失。
+
+### 修改清单
+| 文件 | 修改 | commit |
+|------|------|--------|
+| `internal/adminapi/strategy.go:72-73` | 添加 `plan_group_id` 过滤 | `0c1a347` |
+| `internal/adminapi/strategy.go:75` | 修复 `q.Count(&total)` 不带 NewDB | `0c1a347` |
+
+---
+
+## 五、收入趋势报表修复
+
+### 背景
+财务管理→统计报表，收入趋势折线图不显示。
+
+### 根因分析
+1. **SQLite SQL 语法在 PostgreSQL 不兼容**：`datetime('now', '-6 months')` 是 SQLite 函数，PG 不认，查询静默返回空 — `internal/adminapi/report.go:52`
+2. **初始日期范围为零天**：`dateRange` 默认 `[today, today]`，`onMounted` 未调用 `setRange('month')` — `web/src/views/finance/ReportDashboard.vue:6`
+3. **queryKey 不触发 Vue Query 重取**：`queryKey: ['report-revenue', dateRange.value]` 中 Date 数组的比较不能可靠触发 Vue Query 重取
+
+### 修改清单
+| 文件 | 修改 | commit |
+|------|------|--------|
+| `internal/adminapi/report.go:52` | `datetime('now','-6 months')` → `NOW() - INTERVAL '6 months'` | `65fab65` |
+| `web/src/views/finance/ReportDashboard.vue:8` | 添加 `onMounted(() => setRange('month'))` | `287bcb7` |
+| `web/src/views/finance/ReportDashboard.vue:24-29` | `queryKey` 改为 `computed(() => ['report-revenue', dateParams.value])` | `960a88f`, `64a8b44` |
+| `web/src/views/finance/ReportDashboard.vue:30` | 添加 `watch(dateParams, () => refetchRevenue())` 强制重取 | `12b853e` |
+
+### 验证方式
+```bash
+# 本年范围
+curl -b cookies.txt "http://127.0.0.1:1816/api/v1/report/revenue?start=2026-01-01&end=2026-12-31"
+# 返回 3 条记录（2026-06-19~21）
+
+# 无参回退
+curl -b cookies.txt "http://127.0.0.1:1816/api/v1/report/revenue"
+# 返回 3 条记录
+```

@@ -274,3 +274,26 @@
   - 登录页、侧边栏、Portal管理页、i18n（中/英）
 - **配置安全脱敏**（见上方 07-07 记录）
 - **安装脚本交互式向导**（见上方 07-07 记录）
+
+---
+
+## 2026-07-11
+
+### 网络组设备绑定
+- 下拉框改为单选框添加模式，已绑定设备仅表格显示
+- 解绑设备归入模式对应默认分组（tenant→1, public→2）
+- 删除始终发送 PUT 解绑请求
+
+### RADIUS 用户编辑
+- 分组/套餐下拉统一 String() 类型匹配
+- 套餐下拉按 plan_group_id 过滤 + 始终包含当前选中 plan
+- 注册 /user-groups 独立 CRUD 路由
+
+### 套餐列表分组过滤
+- listPlans 添加 plan_group_id 查询参数过滤
+- 修复 Count() 不带 WHERE 的 bug
+
+### 收入趋势报表
+- SQLite datetime() → PostgreSQL NOW() - INTERVAL
+- 添加 onMounted setRange('month') 初始化日期范围
+- queryKey 改为 computed ref + watch 强制 refetch
