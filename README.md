@@ -15,8 +15,9 @@
 * 感谢 [go-radius](https://github.com/layeh/radius) 提供的 Go RADIUS 协议库
 
 ## 交流与支持
-  - - 技术交流QQ群：1038824705 <a href="https://qm.qq.com/q/gud4LLzpe2" target="_blank">点击链接加入群聊【云逸RADIUS认证计费系统】</a>
+  - 技术交流QQ群：1038824705 <a href="https://qm.qq.com/q/gud4LLzpe2" target="_blank">点击链接加入群聊【云逸RADIUS认证计费系统】</a>
   - 商务合作邮箱：hfyunyi@foxmail.com
+  - 文档：  <a  href="https://doc.radius.hfyunyi.cn/"  target="_blank" > 说明文档 </a>
 
 ## 与 ToughRADIUS 的核心差异
 
