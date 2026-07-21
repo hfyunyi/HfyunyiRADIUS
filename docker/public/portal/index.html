@@ -212,7 +212,10 @@ body{font-family:-apple-system,'Segoe UI',sans-serif;background:#0d1320 url('/po
     </div>
 
     <div class="links" v-if="!totpNeeded">
-      <a>忘记密码</a><span>|</span><a>自助注册</a><span>|</span><a>帮助中心</a>
+      <a>忘记密码</a><span>|</span>
+      <a v-if="registerEnabled" :href="registerUrl" target="_blank" rel="noopener">自助注册</a>
+      <span v-if="registerEnabled">|</span>
+      <a>帮助中心</a>
     </div>
 
     <div class="config-box" v-if="!basParams.wlanuserip">
@@ -310,6 +313,8 @@ createApp({
   setup(){
     const username=ref(''),password=ref(''),loading=ref(false),errMsg=ref(''),session=ref(null),loggedOut=ref(false),autoLoginMethod=ref('')
     const api='/api/v1/portal/api'
+    const userPortalUrl=ref(''),registerEnabled=ref(true)
+    const registerUrl=ref(window.location.origin + '/user/#/register')
 
     // Animated character — mouse tracking
     const mouseX=ref(0),mouseY=ref(0),charActive=ref(false)
@@ -454,6 +459,17 @@ createApp({
     function stopPolling(){timer&&clearInterval(timer);timer=null}
 
     onMounted(async()=>{
+      // Step 0: Load public portal config (self-registration jump link)
+      try {
+        const r = await fetch(api + '/public/config')
+        const d = await r.json()
+        if (d.data) {
+          userPortalUrl.value = d.data.user_portal_url || ''
+          registerEnabled.value = d.data.register_enabled !== false
+          if (userPortalUrl.value) registerUrl.value = userPortalUrl.value + '/#/register'
+        }
+      } catch (e) {}
+
       // Step 1: Check localStorage session
       const s=localStorage.getItem('portal_session')
       if(s){
@@ -473,7 +489,7 @@ createApp({
     })
     onUnmounted(()=>stopPolling())
 
-    return{username,password,loading,errMsg,session,loggedOut,autoLoginMethod,basParams,doLogin,doLogout,doRelogin,formatBytes,formatTime,fmtDt,nowStr,totpNeeded,totpSecret,totpQR,totpCode,totpErr,totpOk,checkTOTP,doTOTPVerify,doTOTPBind,totpInput,focusTotpInput,totpAuthUrl,copySecret,mouseX,mouseY,charActive,onCharActive,pupilPos}
+    return{username,password,loading,errMsg,session,loggedOut,autoLoginMethod,basParams,doLogin,doLogout,doRelogin,formatBytes,formatTime,fmtDt,nowStr,totpNeeded,totpSecret,totpQR,totpCode,totpErr,totpOk,checkTOTP,doTOTPVerify,doTOTPBind,totpInput,focusTotpInput,totpAuthUrl,copySecret,mouseX,mouseY,charActive,onCharActive,pupilPos,userPortalUrl,registerEnabled,registerUrl}
   }
 }).mount('#app')
 </script>
