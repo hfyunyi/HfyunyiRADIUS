@@ -325,13 +325,45 @@ createApp({
     onMounted(()=>window.addEventListener('mousemove',onMouseMove))
     onUnmounted(()=>{window.removeEventListener('mousemove',onMouseMove);clearTimeout(charTimer)})
 
+    // ===== Vendor-agnostic redirect param parsing =====
+    // Huawei:    AC-IP / userip / usermac / ssid / vlan
+    // H3C:       acip / userip / usermac / ssid
+    // Ruijie:    wlanuserip / wlanusermac / wlanacname / wlanacip
+    // MikroTik:  dst / link-login-only / mtlogin
+    // Generic:   ip / mac / clientip / clientmac / uip / umac
     const q=new URLSearchParams(window.location.search)
-    const basParams={
-      wlanuserip:q.get('wlanuserip')||'',wlanusername:q.get('wlanusername')||'',
-      wlanusermac:q.get('wlanusermac')||'',wlanstamac:q.get('wlanstamac')||'',
-      wlanacname:q.get('wlanacname')||'',wlanacip:q.get('wlanacip')||'',srcacip:q.get('srcacip')||'',
-      wlanapmac:q.get('wlanapmac')||'',ssid:q.get('ssid')||'',vlan:q.get('vlan')||'',domain:q.get('domain')||'',
+    const qmap={}
+    for(const [k,v] of q.entries()) qmap[k.toLowerCase().replace(/-/g,'_')]=v.trim()
+    function qp(...keys){for(const k of keys){const v=qmap[k.toLowerCase().replace(/-/g,'_')];if(v)return v}return ''}
+    // MAC normalize: "00-10-05-0d-62-1b" | "0010050d621b" -> "00:10:05:0D:62:1B"
+    function normMac(m){
+      if(!m)return''
+      m=m.trim().replace(/-/g,':').replace(/\./g,':')
+      if(m.includes(':')){
+        const p=m.split(':');if(p.length===6)return p.map(x=>x.padStart(2,'0').toUpperCase()).join(':')
+        return m.toUpperCase()
+      }
+      const h=m.replace(/[^0-9a-fA-F]/g,'')
+      if(h.length===12)return h.match(/.{2}/g).join(':').toUpperCase()
+      return m.toUpperCase()
     }
+    const basParams={
+      wlanuserip:qp('wlanuserip','userip','uip','clientip','ip'),
+      wlanusername:qp('wlanusername','username','user','u'),
+      wlanusermac:normMac(qp('wlanusermac','usermac','umac','clientmac','mac')),
+      wlanstamac:normMac(qp('wlanstamac','stamac','stationmac')),
+      wlanacname:qp('wlanacname','acname','nasname','nasid','nas_id','apname'),
+      wlanacip:qp('wlanacip','acip','ac_ip','nasip','nas_ip','srcip'),
+      srcacip:qp('srcacip','src_ip'),
+      wlanapmac:normMac(qp('wlanapmac','apmac','ap_mac')),
+      ssid:qp('ssid'),
+      vlan:qp('vlan','vlanid','vlan_id'),
+      domain:qp('domain'),
+      // MikroTik Hotspot external-portal params
+      dst:qp('dst'),mtlogin:qp('mtlogin','link_login_only','linklogin'),nas_ip:qp('nas_ip'),
+    }
+    // Derive login URL from AC IP when mtlogin not passed (MikroTik / generic)
+    if(!basParams.mtlogin){const acIp=basParams.wlanacip||basParams.srcacip||basParams.nas_ip;if(acIp)basParams.mtlogin='http://'+acIp+'/login'}
     if(basParams.wlanusername)username.value=basParams.wlanusername
 
     function fmtDt(d){if(!d)return'-';try{return new Date(d).toLocaleString()}catch{return d}}
